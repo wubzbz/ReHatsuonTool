@@ -73,7 +73,8 @@ public static class Texts
     public const string YmmpAppendNoValidLines = "no valid lines";
     public const string YmmpAppendJsonParseFailed = "JSON parse failed";
     public const string YmmpAppendNoTimelinesFound = "no Timelines found";
-    public const string YmmpAppendTimelineNotFound = "timeline not found";
+    public const string YmmpAppendTimelineNotFound = "timeline not found: \"{0}\"";
+    public const string YmmpAppendCharacterMissing = "character not found: {0}";
 
     // Ymm4 detection
     public const string DetectDirEmpty = "请输入 YMM4 安装目录";

@@ -33,7 +33,8 @@ public static class YmmpAppender
             if (timelines == null || timelines.Count == 0)
                 return new AppendResult(false, Texts.YmmpAppendNoTimelinesFound, 0);
 
-            // Find target timeline by name
+            // Find target timeline by name. Never fall back to another timeline:
+            // writing the lines into an unintended timeline is worse than failing.
             JsonNode? targetTimeline = null;
             foreach (var tl in timelines)
             {
@@ -44,9 +45,9 @@ public static class YmmpAppender
                     break;
                 }
             }
-            targetTimeline ??= timelines[0];
             if (targetTimeline == null)
-                return new AppendResult(false, Texts.YmmpAppendTimelineNotFound, 0);
+                return new AppendResult(false,
+                    string.Format(Texts.YmmpAppendTimelineNotFound, targetTimelineName), 0);
 
             var items = targetTimeline["Items"]?.AsArray();
             if (items == null)
@@ -59,19 +60,28 @@ public static class YmmpAppender
             var requiredChars = validLines.Select(l => l.CharacterName).Distinct().ToList();
             var charMap = EnsureCharacters(root, globalCharacterSettingsPath, requiredChars);
 
+            // Refuse to create voice items for characters that exist neither in the project
+            // nor in the global character settings: they would reference a voice that
+            // YukkuriMovieMaker cannot resolve.
+            var missingChars = requiredChars.Where(n => !charMap.ContainsKey(n)).ToList();
+            if (missingChars.Count > 0)
+                return new AppendResult(false,
+                    string.Format(Texts.YmmpAppendCharacterMissing, string.Join(", ", missingChars)), 0);
+
             // Read FPS
             int fps = 60;
             var fpsNode = targetTimeline["VideoInfo"]?["FPS"];
             if (fpsNode != null) fps = fpsNode.GetValue<int>();
 
-            // Calculate start frame
+            // Append after the item that ends last. YMM4 does not keep Items sorted by
+            // frame, so the last array element is not necessarily the last item in time.
             int startFrame = 0;
-            if (items.Count > 0)
+            foreach (var item in items)
             {
-                var lastItem = items[^1];
-                var lastFrame = lastItem?["Frame"]?.GetValue<int>() ?? 0;
-                var lastLength = lastItem?["Length"]?.GetValue<int>() ?? 300;
-                startFrame = lastFrame + lastLength;
+                var frame = item?["Frame"]?.GetValue<int>() ?? 0;
+                var length = item?["Length"]?.GetValue<int>() ?? 0;
+                if (frame + length > startFrame)
+                    startFrame = frame + length;
             }
 
             int frameDuration = fps * 1; // 1 second default per item
