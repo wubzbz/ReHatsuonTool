@@ -172,12 +172,14 @@ jobs:
 
           # yukkurimandarin is intentionally unpinned, so prove the shipped runtime can still
           # convert before publishing; an upstream breaking change must fail the release.
+          # Only ASCII is printed: the runner's console code page cannot encode kana, and the
+          # input is passed as Python unicode escapes to avoid command-line encoding issues.
           $python = Join-Path "publish-lite" "python\python.exe"
-          $probe = & $python -c "import yukkurimandarin as ym; print(ym.text_convert('测试'))"
-          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($probe -join ''))) {
+          $probe = & $python -W ignore -c "import yukkurimandarin as ym; r = ym.text_convert('\u6d4b\u8bd5'); print('OK' if r else 'EMPTY')"
+          if ($LASTEXITCODE -ne 0 -or ($probe -join '') -ne 'OK') {
             throw "发布包内的 yukkurimandarin 无法完成转换，请检查最新版本是否兼容"
           }
-          Write-Host "Conversion probe: $probe"
+          Write-Host "Conversion probe: OK"
 
       - name: Package Lite
         if: steps.check-release.outputs.skip != 'true'
