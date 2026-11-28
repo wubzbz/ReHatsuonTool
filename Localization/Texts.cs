@@ -60,16 +60,26 @@ public static class Texts
     public const string SavePythonUnavailable = "Python 不可用。请检查 python 文件夹位置。";
     public const string SaveConversionFailed = "发音转换失败，未写入项目: {0}";
     public const string SaveYmmpAppendFailed = "追加失败: {0}";
-    public const string SaveCsvExportFailed = "CSV export failed: {0}";
+    public const string SaveCsvExportFailed = "CSV 导出失败: {0}";
     public const string SaveCsvDialogTitle = "导出 CSV 台本";
-    public const string SaveCsvDialogFilter = "CSV file (*.csv)|*.csv";
+    public const string SaveCsvDialogFilter = "CSV 文件 (*.csv)|*.csv";
     public const string SaveCsvDefaultExt = "csv";
     public const string SaveCsvDefaultFileName = "script.csv";
-    public const string SaveImportCsvTitle = "import CSV";
-    public const string SaveImportCsvFilter = "CSV file (*.csv)|*.csv|All files (*.*)|*.*";
+    public const string SaveImportCsvTitle = "导入 CSV 台本";
+    public const string SaveImportCsvFilter = "CSV 文件 (*.csv)|*.csv|所有文件 (*.*)|*.*";
+
+    // CSV import report
+    public const string CsvImportTitle = "导入 CSV";
+    public const string CsvImportFailed = "CSV 导入失败: {0}";
+    public const string CsvImportPartial = "已导入 {0} 条，跳过 {1} 条。\n找不到这些角色: {2}\n\n请确认 CSV 中的角色名与 YMM4 的角色设置一致。";
+    public const string CsvImportEmpty = "没有从 CSV 读到可用的台词。\n\n格式应为「角色名,台词」，一行一条；角色名需与 YMM4 的角色设置一致。";
     public const string SaveYmmpItemsCountUnit = " 个";
     public const string SaveYmmpStartTimeFormat = "时间码：{0:D2}:{1:D2}:{2:D2}.{3:D2}  |  帧数：{4}";
-    public const string SaveMessageBoxErrorTitle = "Error";
+    public const string SaveMessageBoxErrorTitle = "错误";
+
+    // Application lifecycle
+    public const string AlreadyRunning = "Re-Hatsuon Tool 已在运行，请在任务栏切回已打开的窗口。";
+    public const string UnexpectedError = "发生未预期的错误：\n{0}\n\n可以继续操作，但建议保存工作后重启本工具。";
 
     // Ymmp appender error messages
     public const string YmmpAppendFileNotFound = "项目文件不存在";

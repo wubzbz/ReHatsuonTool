@@ -4,7 +4,6 @@ using ReHatsuonTool.Services;
 using ReHatsuonTool.Localization;
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Text;
 using System.Windows.Input;
 
 namespace ReHatsuonTool.ViewModels;
@@ -142,43 +141,6 @@ public class AddLinesViewModel : BaseViewModel
         RefreshHasValidLines();
     }
 
-    private static (string[] lines, Encoding encoding) ReadCsvLines(
-        byte[] bytes, Dictionary<string, CharacterInfo> charMap)
-    {
-        Encoding[] encodings =
-        [
-            Encoding.UTF8,
-            Encoding.GetEncoding("shift_jis"),
-            Encoding.GetEncoding("gbk"),
-        ];
-
-        foreach (var enc in encodings)
-        {
-            try
-            {
-                var text = enc.GetString(bytes);
-                // Strip BOM if present (UTF-8 BOM = U+FEFF)
-                if (text.Length > 0 && text[0] == '\uFEFF')
-                    text = text[1..];
-                var lines = text.Split(["\r\n", "\n", "\r"], StringSplitOptions.None);
-                // Check if at least one line matches a role name
-                int matches = lines.Count(l =>
-                {
-                    var parts = l.Split(',', 2);
-                    return parts.Length >= 2 && charMap.ContainsKey(parts[0].Trim());
-                });
-                if (matches > 0)
-                    return (lines, enc);
-            }
-            catch { }
-        }
-
-        // Fallback
-        var fallback = Encoding.UTF8.GetString(bytes)
-            .Split(["\r\n", "\n", "\r"], StringSplitOptions.None);
-        return (fallback, Encoding.UTF8);
-    }
-
     public void DeleteLine(LineViewModel? line)
     {
         if (line == null || Lines.Count <= 1) return;
@@ -206,46 +168,78 @@ public class AddLinesViewModel : BaseViewModel
             var charMap = _allCharacters.ToDictionary(
                 c => c.Name, StringComparer.OrdinalIgnoreCase);
 
-            // Auto-detect encoding: try all encodings, pick one matching role names
             var bytes = File.ReadAllBytes(dialog.FileName);
-            var (csvLines, _) = ReadCsvLines(bytes, charMap);
+            var text = CsvFile.Decode(bytes, candidate => CountKnownCharacters(candidate, charMap));
+            var rows = CsvFile.Parse(text);
 
-            foreach (var csvLine in csvLines)
+            if (Lines.Count == 0)
+                AddNewLineInternal(null);
+
+            var imported = 0;
+            var unknown = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var (charName, serif) in rows)
             {
-                var parts = csvLine.Split(',', 2);
-                if (parts.Length < 2) continue;
+                if (string.IsNullOrWhiteSpace(serif)) continue;
 
-                var charName = parts[0].Trim();
-                var text = parts[1].Trim();
-                if (string.IsNullOrEmpty(text)) continue;
-
-                if (charMap.TryGetValue(charName, out var character))
+                if (!charMap.TryGetValue(charName, out var character))
                 {
-                    _lastCharacter = character;
-
-                    // If last line is empty, fill it; otherwise add via internal method
-                    var last = Lines[^1];
-                    if (string.IsNullOrWhiteSpace(last.Text))
-                    {
-                        last.Character = character;
-                        last.Text = text;
-                    }
-                    else
-                    {
-                        AddNewLineInternal(character);
-                        Lines[^1].Text = text;
-                    }
+                    unknown.Add(charName);
+                    continue;
                 }
+
+                _lastCharacter = character;
+
+                // If last line is empty, fill it; otherwise add via internal method
+                var last = Lines[^1];
+                if (string.IsNullOrWhiteSpace(last.Text))
+                {
+                    last.Character = character;
+                    last.Text = serif;
+                }
+                else
+                {
+                    AddNewLineInternal(character);
+                    Lines[^1].Text = serif;
+                }
+                imported++;
             }
 
             // Ensure trailing empty line
             if (Lines.Count == 0 || !string.IsNullOrWhiteSpace(Lines[^1].Text))
                 AddNewLineInternal(_lastCharacter);
             RefreshHasValidLines();
+
+            ReportImport(imported, unknown);
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show($"CSV import failed: {ex.Message}", "Error");
+            System.Windows.MessageBox.Show(
+                string.Format(Texts.CsvImportFailed, ex.Message), Texts.SaveMessageBoxErrorTitle);
+        }
+    }
+
+    private static int CountKnownCharacters(string text, Dictionary<string, CharacterInfo> charMap)
+        => CsvFile.Parse(text).Count(row => charMap.ContainsKey(row.Character));
+
+    private static void ReportImport(int imported, IReadOnlyCollection<string> unknown)
+    {
+        if (unknown.Count > 0)
+        {
+            var names = string.Join("、", unknown.Take(5));
+            if (unknown.Count > 5) names += "…";
+
+            System.Windows.MessageBox.Show(
+                string.Format(Texts.CsvImportPartial, imported, unknown.Count, names),
+                Texts.CsvImportTitle, System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+            return;
+        }
+
+        if (imported == 0)
+        {
+            System.Windows.MessageBox.Show(
+                Texts.CsvImportEmpty,
+                Texts.CsvImportTitle, System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
         }
     }
 }

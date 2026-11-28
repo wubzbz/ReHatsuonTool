@@ -254,7 +254,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox Grid.Column="0"
-                                             Text="{Binding Ymm4Directory, UpdateSourceTrigger=PropertyChanged}"
+                                             Text="{Binding Ymm4Directory}"
                                              materialDesign:HintAssist.Hint="{x:Static loc:Texts.Ymm4StepHint}"
                                              VerticalAlignment="Center"
                                              Margin="0,0,8,0" />
@@ -314,7 +314,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox Grid.Column="0"
-                                             Text="{Binding YmmpFilePath, UpdateSourceTrigger=PropertyChanged}"
+                                             Text="{Binding YmmpFilePath}"
                                              materialDesign:HintAssist.Hint="{x:Static loc:Texts.YmmpStepHint}"
                                              VerticalAlignment="Center"
                                              Margin="0,0,8,0" />

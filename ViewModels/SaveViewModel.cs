@@ -211,16 +211,10 @@ public class SaveViewModel : BaseViewModel
 
         try
         {
-            var sb = new StringBuilder();
-            foreach (var line in _addLinesVm.ValidLines)
-            {
-                sb.Append(line.Character?.Name ?? "?");
-                sb.Append(',');
-                sb.Append(line.Text.Replace("\r", "").Replace("\n", "\\n"));
-                sb.AppendLine();
-            }
-
-            File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            var rows = _addLinesVm.ValidLines.Select(
+                line => (Character: line.Character?.Name ?? "?", Text: line.Text));
+            var csv = CsvFile.Write(rows);
+            File.WriteAllText(dialog.FileName, csv, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
             ExportSavedPath = dialog.FileName;
         }
         catch (Exception ex)
