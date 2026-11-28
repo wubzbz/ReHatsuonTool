@@ -17,6 +17,10 @@ bld/
 [Ll]og/
 [Ll]ogs/
 
+# Local publish output (see README)
+publish/
+publish-*/
+
 # NuGet packages
 packages/
 

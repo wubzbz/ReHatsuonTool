@@ -6,13 +6,30 @@ on:
     paths-ignore:
       - '**.md'
       - 'docs/**'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Force publish even if a release for this version already exists'
+        type: boolean
+        default: false
+
+# Never let two releases race for the same tag.
+concurrency:
+  group: cd-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
     permissions:
       contents: write
-      
+
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+      TESTINGPLATFORM_TELEMETRY_OPTOUT: true
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,33 +44,40 @@ jobs:
         shell: pwsh
         run: |
           [xml]$csproj = Get-Content "ReHatsuonTool.csproj"
-          $ver = $csproj.Project.PropertyGroup.Version
-          if (-not $ver) { $ver = "0.0.0" }
+          $ver = [string]$csproj.Project.PropertyGroup.Version
+          if (-not $ver -or $ver -notmatch '^\d+\.\d+\.\d+$') {
+            throw "ReHatsuonTool.csproj 中的 <Version> 缺失或不是 x.y.z 格式（当前: '$ver'）"
+          }
           echo "version=$ver" >> $env:GITHUB_OUTPUT
           echo "Version: $ver"
 
       - name: Check existing release
         id: check-release
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "refs/tags/v${{ steps.version.outputs.version }}"
-          $existing = $(git ls-remote --tags origin $tag)
-          if ($existing) {
-            Write-Host "Release v${{ steps.version.outputs.version }} already exists — skipping build."
-            echo "skip=true" >> $env:GITHUB_OUTPUT
+          $tag = "v${{ steps.version.outputs.version }}"
+
+          if ("${{ inputs.force }}" -eq "true") {
+            Write-Host "Force publish requested — ignoring any existing release."
+            echo "skip=false" >> $env:GITHUB_OUTPUT
             exit 0
           }
 
-      - name: Cache Python runtime
-        if: steps.check-release.outputs.skip != 'true'
-        id: cache-python
-        uses: actions/cache@v4
-        with:
-          path: python
-          key: python-3.13.13-embed-v2
+          # Judge by the release, not by the tag: a tag left behind by a deleted or failed
+          # release must not block publishing this version forever.
+          $null = gh release view $tag --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release $tag already exists — skipping build."
+            echo "skip=true" >> $env:GITHUB_OUTPUT
+          }
+          else {
+            echo "skip=false" >> $env:GITHUB_OUTPUT
+          }
 
       - name: Download Python 3.13 embedded
-        if: steps.check-release.outputs.skip != 'true' && steps.cache-python.outputs.cache-hit != 'true'
+        if: steps.check-release.outputs.skip != 'true'
         shell: pwsh
         run: |
           $zipPath = "${{ runner.temp }}\python-embed.zip"
@@ -62,7 +86,7 @@ jobs:
           Remove-Item $zipPath
 
       - name: Configure embedded Python path
-        if: steps.check-release.outputs.skip != 'true' && steps.cache-python.outputs.cache-hit != 'true'
+        if: steps.check-release.outputs.skip != 'true'
         shell: pwsh
         working-directory: python
         run: |
@@ -70,7 +94,7 @@ jobs:
           (Get-Content "python313._pth") -replace '#import site', 'import site' | Set-Content "python313._pth"
 
       - name: Setup pip and install packages
-        if: steps.check-release.outputs.skip != 'true' && steps.cache-python.outputs.cache-hit != 'true'
+        if: steps.check-release.outputs.skip != 'true'
         shell: pwsh
         working-directory: python
         run: |
@@ -80,8 +104,8 @@ jobs:
           .\python.exe get-pip.py --no-warn-script-location
           # Install setuptools and wheel first
           .\python.exe -m pip install setuptools wheel --no-warn-script-location
-          # Install yukkuri-mandarin with jieba
-          .\python.exe -m pip install yukkuri-mandarin[jieba] --no-warn-script-location
+          # Always take the latest yukkurimandarin (no cache, no version pin)
+          .\python.exe -m pip install "yukkuri-mandarin[jieba]" --no-warn-script-location
           # Cleanup runtime bloat
           Remove-Item get-pip.py -Force
           if (Test-Path "Scripts") { Remove-Item "Scripts" -Recurse -Force }
@@ -98,8 +122,6 @@ jobs:
       - name: Run tests
         if: steps.check-release.outputs.skip != 'true'
         shell: pwsh
-        env:
-          TESTINGPLATFORM_TELEMETRY_OPTOUT: 'true'
         run: dotnet run --project tests\ReHatsuonTool.Tests\ReHatsuonTool.Tests.csproj -c Release
 
       - name: Publish (Lite - depends on .NET runtime)
@@ -123,6 +145,32 @@ jobs:
             --self-contained true `
             -p:PublishSingleFile=false `
             -o publish-full
+
+      # The Copy target silently does nothing when python/ is missing, so assert the runtime made
+      # it into both packages before any zip is produced.
+      - name: Verify packaged Python runtime
+        if: steps.check-release.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          foreach ($dir in @("publish-lite", "publish-full")) {
+            $dll = Join-Path $dir "python\python313.dll"
+            if (-not (Test-Path $dll)) {
+              throw "$dir 缺少 python\python313.dll，发行包将无法转换发音"
+            }
+            $package = Join-Path $dir "python\Lib\site-packages\yukkurimandarin\__init__.py"
+            if (-not (Test-Path $package)) {
+              throw "$dir 缺少 yukkurimandarin 包"
+            }
+          }
+
+          # yukkurimandarin is intentionally unpinned, so prove the shipped runtime can still
+          # convert before publishing; an upstream breaking change must fail the release.
+          $python = Join-Path "publish-lite" "python\python.exe"
+          $probe = & $python -c "import yukkurimandarin as ym; print(ym.text_convert('测试'))"
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($probe -join ''))) {
+            throw "发布包内的 yukkurimandarin 无法完成转换，请检查最新版本是否兼容"
+          }
+          Write-Host "Conversion probe: $probe"
 
       - name: Package Lite
         if: steps.check-release.outputs.skip != 'true'
