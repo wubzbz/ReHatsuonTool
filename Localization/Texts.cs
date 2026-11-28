@@ -6,7 +6,6 @@ namespace ReHatsuonTool.Localization;
 public static class Texts
 {
     // Navigation
-    public const string UnknownVer = "未知版本";
     public const string LicenseInfo = "MIT License © 2026 by wubzbz";
 
     // Window / Page titles
@@ -53,7 +52,6 @@ public static class Texts
     public const string SaveYmmpItemCountLabel = "已有物件:";
     public const string SaveYmmpStartTimeLabel = "追加起点:";
     public const string SaveYmmpNotSet = "（未设置）";
-    public const string SaveYmmpValidationFailed = "验证失败";
     public const string SaveAppendSuccess = "已在 {0} 追加 {1} 个语音物件到时间线 \"{2}\"";
     public const string SaveAppendSuccessBackedUp = "已在 {0} 追加 {1} 个语音物件到时间线 \"{2}\"（上一版已备份为 .bak）";
     public const string SaveYmmpNotFound = "ymmp 文件不存在";
@@ -134,5 +132,5 @@ public static class Texts
     public const string PythonInitializing = "正在初始化转换引擎…";
 
     // Update checking
-    public const string UpdateAvailable = "✨点击更新 ← {0}";
+    public const string UpdateAvailable = "✨发现新版本{0} 点击更新";
 }

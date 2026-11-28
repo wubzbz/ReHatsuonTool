@@ -140,7 +140,7 @@ public class MainViewModel : BaseViewModel
                 var appDispatcher = Application.Current?.Dispatcher;
                 appDispatcher?.Invoke(() =>
                     {
-                        UpdateHintText = string.Format(Texts.UpdateAvailable, VersionText);
+                        UpdateHintText = string.Format(Texts.UpdateAvailable, Config.LatestVersion);
                         HasUpdate = true;
                     });
             }

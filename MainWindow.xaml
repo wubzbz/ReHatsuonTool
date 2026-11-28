@@ -16,7 +16,6 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
-        <conv:PageTypeToIndexConverter x:Key="PageTypeConverter" />
         <conv:InverseBoolConverter x:Key="InverseBoolConverter" />
 
         <!-- Raised white button with border and shadow -->
@@ -274,7 +273,7 @@
                                         CornerRadius="4">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                            <TextBlock Text="EXE: " FontWeight="SemiBold" />
+                                            <TextBlock Text="{x:Static loc:Texts.Ymm4StepExeLabel}" FontWeight="SemiBold" />
                                             <TextBlock Text="{Binding Ymm4Status}"
                                                        Foreground="{DynamicResource MaterialDesignBody}" />
                                         </StackPanel>

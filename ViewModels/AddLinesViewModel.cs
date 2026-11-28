@@ -27,7 +27,6 @@ public class AddLinesViewModel : BaseViewModel
 
     public ObservableCollection<LineViewModel> Lines { get; } = [];
     public ObservableCollection<string> TimelineNames { get; } = [];
-    private readonly List<string> _rawTimelineNames = [];
     public ICommand ImportCsvCommand { get; }
     public ICommand DeleteLineCommand { get; }
 
@@ -35,16 +34,6 @@ public class AddLinesViewModel : BaseViewModel
     {
         get => _selectedTimelineName;
         set => SetProperty(ref _selectedTimelineName, value);
-    }
-
-    public string? RawTimelineName
-    {
-        get
-        {
-            var idx = TimelineNames.IndexOf(SelectedTimelineName ?? "");
-            return idx >= 0 && idx < _rawTimelineNames.Count
-                ? _rawTimelineNames[idx] : SelectedTimelineName;
-        }
     }
 
     public bool IsLoaded
@@ -76,7 +65,6 @@ public class AddLinesViewModel : BaseViewModel
 
         var currentSelection = SelectedTimelineName;
         TimelineNames.Clear();
-        _rawTimelineNames.Clear();
 
         var ymmpPath = _config.YmmpFilePath;
         if (!string.IsNullOrEmpty(ymmpPath))
@@ -88,19 +76,6 @@ public class AddLinesViewModel : BaseViewModel
                 foreach (var tl in timelines.EnumerateArray())
                 {
                     var name = tl.GetProperty("Name").GetString() ?? "?";
-                    _rawTimelineNames.Add(name);
-
-                    // Count VoiceItems for display
-                    int count = 0;
-                    if (tl.TryGetProperty("Items", out var items))
-                    {
-                        foreach (var item in items.EnumerateArray())
-                        {
-                            if (item.TryGetProperty("$type", out var t) &&
-                                t.GetString()?.Contains("VoiceItem") == true)
-                                count++;
-                        }
-                    }
                     TimelineNames.Add(name);
                 }
             }

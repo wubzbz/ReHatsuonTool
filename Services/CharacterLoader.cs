@@ -27,17 +27,14 @@ public static class CharacterLoader
                 if (c.TryGetProperty("Color", out var clr))
                     color = clr.GetString() ?? "#FFFFFF";
 
-                string? api = null, arg = null;
+                string? api = null;
                 if (c.TryGetProperty("Voice", out var voice) && voice.ValueKind == JsonValueKind.Object)
-                {
                     api = voice.TryGetProperty("API", out var a) ? a.GetString() : null;
-                    arg = voice.TryGetProperty("Arg", out var r) ? r.GetString() : null;
-                }
 
                 if (api?.Contains("AquesTalk", StringComparison.OrdinalIgnoreCase) != true)
                     continue;
 
-                result.Add(new CharacterInfo(name, color, api, arg));
+                result.Add(new CharacterInfo(name, color));
             }
         }
         catch { }

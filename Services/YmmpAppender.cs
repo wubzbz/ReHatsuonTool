@@ -113,6 +113,8 @@ public static class YmmpAppender
             // Write back with Japanese text preserved
             var options = new JsonSerializerOptions
             {
+                // Required: JsonNode.ToJsonString freezes a custom options instance, and that
+                // throws unless a type info resolver is set (even though only nodes are written).
                 TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
                 Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(
                     System.Text.Unicode.UnicodeRanges.All)
