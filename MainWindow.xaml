@@ -16,7 +16,6 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibilityConverter" />
-        <conv:PageTypeToIndexConverter x:Key="PageTypeConverter" />
         <conv:InverseBoolConverter x:Key="InverseBoolConverter" />
 
         <!-- Raised white button with border and shadow -->
@@ -254,7 +253,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox Grid.Column="0"
-                                             Text="{Binding Ymm4Directory, UpdateSourceTrigger=PropertyChanged}"
+                                             Text="{Binding Ymm4Directory}"
                                              materialDesign:HintAssist.Hint="{x:Static loc:Texts.Ymm4StepHint}"
                                              VerticalAlignment="Center"
                                              Margin="0,0,8,0" />
@@ -274,7 +273,7 @@
                                         CornerRadius="4">
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                            <TextBlock Text="EXE: " FontWeight="SemiBold" />
+                                            <TextBlock Text="{x:Static loc:Texts.Ymm4StepExeLabel}" FontWeight="SemiBold" />
                                             <TextBlock Text="{Binding Ymm4Status}"
                                                        Foreground="{DynamicResource MaterialDesignBody}" />
                                         </StackPanel>
@@ -295,8 +294,8 @@
                                         Padding="10,6" CornerRadius="4"
                                         Background="#FFF3F0"
                                         Visibility="{Binding IsYmm4Valid, Converter={StaticResource InverseBoolConverter}}">
-                                    <TextBlock Text="{x:Static loc:Texts.Ymm4StepWarning}"
-                                               Foreground="#CC3300" FontSize="12" />
+                                    <TextBlock Text="{Binding Ymm4Error}"
+                                               Foreground="#CC3300" FontSize="12" TextWrapping="Wrap" />
                                 </Border>
                             </StackPanel>
                         </materialDesign:Card>
@@ -314,7 +313,7 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <TextBox Grid.Column="0"
-                                             Text="{Binding YmmpFilePath, UpdateSourceTrigger=PropertyChanged}"
+                                             Text="{Binding YmmpFilePath}"
                                              materialDesign:HintAssist.Hint="{x:Static loc:Texts.YmmpStepHint}"
                                              VerticalAlignment="Center"
                                              Margin="0,0,8,0" />
@@ -560,8 +559,8 @@
                                  <Button Margin="0,12,0,0"
                                          Command="{Binding AppendToYmmpCommand}"
                                          Style="{StaticResource WhiteButton}"
-                                         Content="{x:Static loc:Texts.SaveAppendButton}"
-                                         IsEnabled="{Binding CanSave}"
+                                         Content="{Binding AppendButtonText}"
+                                         IsEnabled="{Binding CanAppend}"
                                          Padding="12,6"
                                         HorizontalAlignment="Left" />
 
@@ -571,7 +570,20 @@
                                           FontSize="12"
                                           Foreground="{DynamicResource MaterialDesignBody}" />
 
+                                <CheckBox Margin="0,8,0,0"
+                                          IsChecked="{Binding BackupBeforeAppend}"
+                                          Content="{x:Static loc:Texts.SaveBackupBeforeAppend}"
+                                          FontSize="12"
+                                          Foreground="{DynamicResource MaterialDesignBody}" />
+
                                 <TextBlock Margin="0,8,0,0"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource MaterialDesignBody}"
+                                           Opacity="0.75"
+                                           TextWrapping="Wrap"
+                                           Text="{Binding PythonStatus}" />
+
+                                <TextBlock Margin="0,4,0,0"
                                            FontSize="12"
                                            Foreground="{DynamicResource PrimaryHueDarkBrush}"
                                            TextWrapping="Wrap"

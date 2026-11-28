@@ -54,7 +54,7 @@
 
 ![usage3](./docs/assets/usage3.png)
 
-4. **保存到** — 导出为 CSV (上图序号8)，或将台词追加到 ymmp 项目（上图序号9）（自动追加到当前时间线的末尾）。为防止重复添加，已添加的台词会被清除。如果需要在追加后继续编辑台词，请勾选“在追加后保留台词”（上图序号10）；或者先保存为 CSV，再从 CSV 导入进行编辑。
+4. **保存到** — 导出为 CSV (上图序号8)，或将台词追加到 ymmp 项目（上图序号9）（自动追加到当前时间线的末尾）。为防止重复添加，已添加的台词会被清除。如果需要在追加后继续编辑台词，请勾选“在追加后保留台词”（上图序号10）；或者先保存为 CSV，再从 CSV 导入进行编辑。追加前可勾选“追加前备份原项目”，上一版会保留为 `<项目>.ymmp.bak`（每次追加覆盖该文件）。
 
 [^1]: 所谓时间线（Timeline）就是 YMM4 中的“主合成”与“次合成”。也类似于Premiere等视频编辑软件中的序列（Sequence）。工具会自动检测项目中已有的时间线供选择。
 
@@ -72,28 +72,45 @@
 
 ### 1. 准备 Python 运行时和依赖包
 
-前往 [Python 官方网站](https://www.python.org/downloads/windows/) 下载 Python 3.13 嵌入版（Windows x86-64 embeddable zip file），解压到 `ReHatsuonTool/python` 目录下。 然后安装 pip 和必要的 Python 包。
+`python/` 目录不纳入版本库（见 `.gitignore`），需要本地准备。前往 [Python 官方网站](https://www.python.org/downloads/windows/) 下载 **Python 3.13 嵌入版**（Windows x86-64 embeddable zip file），解压到仓库根目录下的 `python/`（与 `ReHatsuonTool.csproj` 同级），然后在 PowerShell 中执行：
 
-```bash
-cd ReHatsuonTool/python
+```powershell
+cd python
 
 # 安装 pip
 .\python.exe -c "import urllib.request; urllib.request.urlretrieve('https://bootstrap.pypa.io/get-pip.py', 'get-pip.py')"
 .\python.exe get-pip.py --no-warn-script-location
 
-# 修改 .pth 文件，启用 site 模块以支持第三方包
+# 启用 site 模块，让 Lib\site-packages 进入 sys.path
+$pthFile = 'python313._pth'
 (Get-Content $pthFile) -replace '#import site', 'import site' | Set-Content $pthFile
 
 # 安装 yukkuri-mandarin 和依赖包
 .\python.exe -m pip install setuptools wheel
-.\python.exe -m pip install yukkuri-mandarin[jieba]
+.\python.exe -m pip install "yukkuri-mandarin[jieba]"
 ```
 
 ### 2. 构建
 
-```bash
-dotnet build ReHatsuonTool/ReHatsuonTool.csproj -c Release
+```powershell
+dotnet build ReHatsuonTool.csproj -c Release
 ```
+
+> [!NOTE]
+> 普通 `dotnet build` 只生成程序本体，不会复制 `python/`。需要可直接运行的分发包时用 `dotnet publish`，`CopyPythonEmbedded` 目标会把 `python/` 复制到输出目录：
+>
+> ```powershell
+> dotnet publish ReHatsuonTool.csproj -c Release -r win-x64 --self-contained false -o publish
+> ```
+
+### 3. 运行测试
+
+```powershell
+dotnet run --project tests\ReHatsuonTool.Tests\ReHatsuonTool.Tests.csproj -c Debug
+```
+
+> [!NOTE]
+> 测试工程基于 xUnit.net v3 + Microsoft.Testing.Platform，本身就是一个可执行程序，用 `dotnet run` 直接运行。这里刻意不用 `dotnet test`：在部分受限环境中它需要回连 MSBuild 的命名管道（或打开父进程句柄），会被系统拒绝而无法执行测试。
 
 <center><a href="https://github.com/wubzbz/yukkuri-mandarin"><img src="./Images/badge.png" alt="badge" width="200"/></a></center>
 

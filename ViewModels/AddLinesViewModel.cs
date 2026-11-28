@@ -4,7 +4,6 @@ using ReHatsuonTool.Services;
 using ReHatsuonTool.Localization;
 using System.Collections.ObjectModel;
 using System.IO;
-using System.Text;
 using System.Windows.Input;
 
 namespace ReHatsuonTool.ViewModels;
@@ -16,7 +15,7 @@ public class AddLinesViewModel : BaseViewModel
     private CharacterInfo? _lastCharacter;
 
     private string? _selectedTimelineName;
-    private bool _isLoaded;
+    private string? _loadedCharacterSettingsPath;
     private bool _hasValidLines;
 
     public AddLinesViewModel(AppConfig config)
@@ -28,7 +27,6 @@ public class AddLinesViewModel : BaseViewModel
 
     public ObservableCollection<LineViewModel> Lines { get; } = [];
     public ObservableCollection<string> TimelineNames { get; } = [];
-    private readonly List<string> _rawTimelineNames = [];
     public ICommand ImportCsvCommand { get; }
     public ICommand DeleteLineCommand { get; }
 
@@ -36,22 +34,6 @@ public class AddLinesViewModel : BaseViewModel
     {
         get => _selectedTimelineName;
         set => SetProperty(ref _selectedTimelineName, value);
-    }
-
-    public string? RawTimelineName
-    {
-        get
-        {
-            var idx = TimelineNames.IndexOf(SelectedTimelineName ?? "");
-            return idx >= 0 && idx < _rawTimelineNames.Count
-                ? _rawTimelineNames[idx] : SelectedTimelineName;
-        }
-    }
-
-    public bool IsLoaded
-    {
-        get => _isLoaded;
-        set => SetProperty(ref _isLoaded, value);
     }
 
     public bool HasValidLines
@@ -67,18 +49,20 @@ public class AddLinesViewModel : BaseViewModel
 
     public void Load()
     {
-        if (!_isLoaded)
+        // Reload when the detected character settings file changes (YMM4 updated or a different
+        // install was selected); keep the previous list when the path did not change.
+        var settingsPath = _config.CharacterSettingsPath;
+        if (!string.Equals(_loadedCharacterSettingsPath, settingsPath, StringComparison.OrdinalIgnoreCase))
         {
-            var path = _config.CharacterSettingsPath;
-            if (!string.IsNullOrEmpty(path))
-                _allCharacters = CharacterLoader.Load(path);
-            _isLoaded = true;
+            _loadedCharacterSettingsPath = settingsPath;
+            _allCharacters = string.IsNullOrEmpty(settingsPath)
+                ? []
+                : CharacterLoader.Load(settingsPath);
+            OnPropertyChanged(nameof(AllCharacters));
         }
 
         var currentSelection = SelectedTimelineName;
         TimelineNames.Clear();
-        _rawTimelineNames.Clear();
-
         var ymmpPath = _config.YmmpFilePath;
         if (!string.IsNullOrEmpty(ymmpPath))
         {
@@ -89,19 +73,6 @@ public class AddLinesViewModel : BaseViewModel
                 foreach (var tl in timelines.EnumerateArray())
                 {
                     var name = tl.GetProperty("Name").GetString() ?? "?";
-                    _rawTimelineNames.Add(name);
-
-                    // Count VoiceItems for display
-                    int count = 0;
-                    if (tl.TryGetProperty("Items", out var items))
-                    {
-                        foreach (var item in items.EnumerateArray())
-                        {
-                            if (item.TryGetProperty("$type", out var t) &&
-                                t.GetString()?.Contains("VoiceItem") == true)
-                                count++;
-                        }
-                    }
                     TimelineNames.Add(name);
                 }
             }
@@ -130,53 +101,24 @@ public class AddLinesViewModel : BaseViewModel
         var line = new LineViewModel(defaultChar) { CanDelete = false };
         line.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(LineViewModel.IsTextValid) && line.IsTextValid)
+            if (e.PropertyName == nameof(LineViewModel.Character))
             {
-                _lastCharacter = line.Character;
-                if (line == Lines[^1] && !string.IsNullOrWhiteSpace(line.Text))
-                    AddNewLineInternal(_lastCharacter);
                 RefreshHasValidLines();
+                return;
             }
+
+            if (e.PropertyName != nameof(LineViewModel.IsTextValid)) return;
+
+            // Clearing the text must refresh the navigation state as well, not only setting it.
+            RefreshHasValidLines();
+            if (!line.IsTextValid) return;
+
+            _lastCharacter = line.Character;
+            if (line == Lines[^1] && !string.IsNullOrWhiteSpace(line.Text))
+                AddNewLineInternal(_lastCharacter);
         };
         Lines.Add(line);
         RefreshHasValidLines();
-    }
-
-    private static (string[] lines, Encoding encoding) ReadCsvLines(
-        byte[] bytes, Dictionary<string, CharacterInfo> charMap)
-    {
-        Encoding[] encodings =
-        [
-            Encoding.UTF8,
-            Encoding.GetEncoding("shift_jis"),
-            Encoding.GetEncoding("gbk"),
-        ];
-
-        foreach (var enc in encodings)
-        {
-            try
-            {
-                var text = enc.GetString(bytes);
-                // Strip BOM if present (UTF-8 BOM = U+FEFF)
-                if (text.Length > 0 && text[0] == '\uFEFF')
-                    text = text[1..];
-                var lines = text.Split(["\r\n", "\n", "\r"], StringSplitOptions.None);
-                // Check if at least one line matches a role name
-                int matches = lines.Count(l =>
-                {
-                    var parts = l.Split(',', 2);
-                    return parts.Length >= 2 && charMap.ContainsKey(parts[0].Trim());
-                });
-                if (matches > 0)
-                    return (lines, enc);
-            }
-            catch { }
-        }
-
-        // Fallback
-        var fallback = Encoding.UTF8.GetString(bytes)
-            .Split(["\r\n", "\n", "\r"], StringSplitOptions.None);
-        return (fallback, Encoding.UTF8);
     }
 
     public void DeleteLine(LineViewModel? line)
@@ -206,46 +148,117 @@ public class AddLinesViewModel : BaseViewModel
             var charMap = _allCharacters.ToDictionary(
                 c => c.Name, StringComparer.OrdinalIgnoreCase);
 
-            // Auto-detect encoding: try all encodings, pick one matching role names
             var bytes = File.ReadAllBytes(dialog.FileName);
-            var (csvLines, _) = ReadCsvLines(bytes, charMap);
+            var text = CsvFile.Decode(bytes, candidate => CountKnownCharacters(candidate, charMap));
+            var rows = CsvFile.Parse(text, out var malformed);
 
-            foreach (var csvLine in csvLines)
+            if (Lines.Count == 0)
+                AddNewLineInternal(null);
+
+            var existing = Lines.Count(l => !string.IsNullOrWhiteSpace(l.Text));
+            if (existing > 0)
             {
-                var parts = csvLine.Split(',', 2);
-                if (parts.Length < 2) continue;
+                var choice = System.Windows.MessageBox.Show(
+                    string.Format(Texts.CsvImportConfirmMessage, existing),
+                    Texts.CsvImportTitle,
+                    System.Windows.MessageBoxButton.YesNoCancel,
+                    System.Windows.MessageBoxImage.Question);
 
-                var charName = parts[0].Trim();
-                var text = parts[1].Trim();
-                if (string.IsNullOrEmpty(text)) continue;
+                if (choice == System.Windows.MessageBoxResult.Cancel)
+                    return;
 
-                if (charMap.TryGetValue(charName, out var character))
+                if (choice == System.Windows.MessageBoxResult.No)
                 {
-                    _lastCharacter = character;
-
-                    // If last line is empty, fill it; otherwise add via internal method
-                    var last = Lines[^1];
-                    if (string.IsNullOrWhiteSpace(last.Text))
-                    {
-                        last.Character = character;
-                        last.Text = text;
-                    }
-                    else
-                    {
-                        AddNewLineInternal(character);
-                        Lines[^1].Text = text;
-                    }
+                    Lines.Clear();
+                    AddNewLineInternal(null);
                 }
+            }
+
+            var imported = 0;
+            var skippedBlank = 0;
+            var skippedUnknown = 0;
+            var unknown = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var (charName, serif) in rows)
+            {
+                if (string.IsNullOrWhiteSpace(serif))
+                {
+                    skippedBlank++;
+                    continue;
+                }
+
+                if (!charMap.TryGetValue(charName, out var character))
+                {
+                    unknown.Add(charName);
+                    skippedUnknown++;
+                    continue;
+                }
+
+                _lastCharacter = character;
+
+                // If last line is empty, fill it; otherwise add via internal method
+                var last = Lines[^1];
+                if (string.IsNullOrWhiteSpace(last.Text))
+                {
+                    last.Character = character;
+                    last.Text = serif;
+                }
+                else
+                {
+                    AddNewLineInternal(character);
+                    Lines[^1].Text = serif;
+                }
+                imported++;
             }
 
             // Ensure trailing empty line
             if (Lines.Count == 0 || !string.IsNullOrWhiteSpace(Lines[^1].Text))
                 AddNewLineInternal(_lastCharacter);
             RefreshHasValidLines();
+
+            ReportImport(imported, skippedBlank + skippedUnknown + malformed,
+                skippedBlank + malformed, skippedUnknown, unknown);
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show($"CSV import failed: {ex.Message}", "Error");
+            System.Windows.MessageBox.Show(
+                string.Format(Texts.CsvImportFailed, ex.Message), Texts.SaveMessageBoxErrorTitle);
+        }
+    }
+
+    private static int CountKnownCharacters(string text, Dictionary<string, CharacterInfo> charMap)
+        => CsvFile.Parse(text).Count(row => charMap.ContainsKey(row.Character));
+
+    private static void ReportImport(
+        int imported,
+        int skippedTotal,
+        int skippedFormat,
+        int skippedUnknown,
+        IReadOnlyCollection<string> unknownNames)
+    {
+        if (skippedTotal > 0)
+        {
+            var message = string.Format(Texts.CsvImportSummary, imported, skippedTotal)
+                          + string.Format(Texts.CsvImportSkippedDetail, skippedFormat, skippedUnknown);
+
+            if (unknownNames.Count > 0)
+            {
+                var names = string.Join("、", unknownNames.Take(5));
+                if (unknownNames.Count > 5) names += "…";
+                message += string.Format(Texts.CsvImportUnknownNames, names);
+            }
+
+            System.Windows.MessageBox.Show(
+                message, Texts.CsvImportTitle,
+                System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+            return;
+        }
+
+        if (imported == 0)
+        {
+            System.Windows.MessageBox.Show(
+                Texts.CsvImportEmpty,
+                Texts.CsvImportTitle, System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
         }
     }
 }

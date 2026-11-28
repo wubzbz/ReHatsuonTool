@@ -19,6 +19,7 @@ public class SetupViewModel : BaseViewModel
     private bool _isYmm4Valid;
     private bool _isYmmpValid;
     private bool _isSetupComplete;
+    private string _ymm4Error = string.Empty;
 
     public SetupViewModel(AppConfig config)
     {
@@ -30,10 +31,21 @@ public class SetupViewModel : BaseViewModel
         BrowseYmm4Command = new RelayCommand(BrowseYmm4);
         BrowseYmmpCommand = new RelayCommand(BrowseYmmp);
 
-        if (!string.IsNullOrEmpty(_ymm4Directory))
-            ValidateYmm4();
-        if (!string.IsNullOrEmpty(_ymmpFilePath))
-            ValidateYmmp();
+        try
+        {
+            if (!string.IsNullOrEmpty(_ymm4Directory))
+                ValidateYmm4();
+            if (!string.IsNullOrEmpty(_ymmpFilePath))
+                ValidateYmmp();
+        }
+        catch (Exception ex)
+        {
+            // A bad saved path must never prevent the window from opening.
+            IsYmm4Valid = false;
+            IsYmmpValid = false;
+            Ymm4Error = string.Format(Texts.DetectFailed, ex.Message);
+            UpdateSetupComplete();
+        }
     }
 
     public string Ymm4Directory
@@ -41,11 +53,14 @@ public class SetupViewModel : BaseViewModel
         get => _ymm4Directory;
         set
         {
-            if (SetProperty(ref _ymm4Directory, value))
+            if (!SetProperty(ref _ymm4Directory, value)) return;
+
+            ValidateYmm4();
+            // Persist only a working directory: a typo must not become the startup path.
+            if (IsYmm4Valid)
             {
                 _config.Ymm4Directory = value;
                 _config.Save();
-                ValidateYmm4();
             }
         }
     }
@@ -68,6 +83,13 @@ public class SetupViewModel : BaseViewModel
     {
         get => _ymm4Status;
         set => SetProperty(ref _ymm4Status, value);
+    }
+
+    /// <summary>Why the YMM4 setup is not usable yet; shown in the warning box.</summary>
+    public string Ymm4Error
+    {
+        get => _ymm4Error;
+        set => SetProperty(ref _ymm4Error, value);
     }
 
     public string YmmpStatus
@@ -112,29 +134,49 @@ public class SetupViewModel : BaseViewModel
     private void ValidateYmm4()
     {
         var result = Ymm4Detector.Detect(_ymm4Directory);
-        IsYmm4Valid = result.ExeFound && result.Version != null;
 
-        if (result.ExeFound)
-        {
-            Ymm4Status = result.ExePath!;
-            if (result.Version != null)
-            {
-                VersionInfo = string.Format(Texts.DetectVersionFormat, result.Version);
-                CharactersSummary = result.CharactersSummary ?? "";
-                _config.DetectedVersion = result.Version;
-                _config.CharacterSettingsPath = result.CharacterSettingsPath;
-                _config.Save();
-            }
-            else
-            {
-                VersionInfo = result.Error ?? Texts.DetectVersionFailed;
-                CharactersSummary = "";
-            }
-        }
-        else
+        var characterCount = result.CharacterSettingsPath != null
+            ? CharacterLoader.Load(result.CharacterSettingsPath).Count
+            : 0;
+
+        IsYmm4Valid = result.ExeFound && result.Version != null
+                      && result.CharacterSettingsPath != null && characterCount > 0;
+
+        if (!result.ExeFound)
         {
             Ymm4Status = Texts.YmmpErrorPrefix + (result.Error ?? "");
             VersionInfo = "";
+            CharactersSummary = "";
+            Ymm4Error = result.Error ?? Texts.DetectExeNotFound;
+        }
+        else
+        {
+            Ymm4Status = result.ExePath!;
+
+            if (result.Version == null)
+            {
+                VersionInfo = "";
+                CharactersSummary = "";
+                Ymm4Error = result.Error ?? Texts.DetectVersionFailed;
+            }
+            else
+            {
+                VersionInfo = string.Format(Texts.DetectVersionFormat, result.Version);
+                CharactersSummary = result.CharactersSummary ?? "";
+
+                if (result.CharacterSettingsPath == null)
+                    Ymm4Error = result.Error ?? string.Format(Texts.DetectNoCharSettings, result.Version);
+                else if (characterCount == 0)
+                    Ymm4Error = Texts.DetectNoAquesTalkChars;
+                else
+                    Ymm4Error = "";
+
+                if (IsYmm4Valid)
+                {
+                    _config.DetectedVersion = result.Version;
+                    _config.CharacterSettingsPath = result.CharacterSettingsPath;
+                }
+            }
         }
 
         UpdateSetupComplete();

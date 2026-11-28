@@ -10,6 +10,9 @@ public class AppConfig
     public string? DetectedVersion { get; set; }
     public string? CharacterSettingsPath { get; set; }
 
+    /// <summary>Keep a .bak copy of the project before appending voice items (off by default).</summary>
+    public bool BackupBeforeAppend { get; set; }
+
     // Update checking
     public string? LatestVersion { get; set; }
     public DateTime? LastUpdateCheck { get; set; }
@@ -48,7 +51,12 @@ public class AppConfig
                 Directory.CreateDirectory(dir);
 
             var json = JsonSerializer.Serialize(this, JsonOptions);
-            File.WriteAllText(ConfigPath, json);
+
+            // Write to a sibling file and swap it in, so a crash while saving cannot leave a
+            // truncated config behind (which would silently reset every setting on next start).
+            var tempPath = ConfigPath + ".tmp";
+            File.WriteAllText(tempPath, json);
+            File.Move(tempPath, ConfigPath, overwrite: true);
         }
         catch { }
     }
@@ -68,11 +76,19 @@ public class AppConfig
     /// </summary>
     public void InitializeVersionInfo(Version currentVersion)
     {
-        if (string.IsNullOrEmpty(LatestVersion) || LastUpdateCheck == null)
+        // Only seed what is missing: a cached newer version must not be overwritten just because
+        // the timestamp is absent.
+        var changed = false;
+        if (string.IsNullOrEmpty(LatestVersion))
         {
             LatestVersion = currentVersion.ToString(3);
-            LastUpdateCheck = DateTime.UtcNow;
-            Save();
+            changed = true;
         }
+        if (LastUpdateCheck == null)
+        {
+            LastUpdateCheck = DateTime.UtcNow;
+            changed = true;
+        }
+        if (changed) Save();
     }
 }

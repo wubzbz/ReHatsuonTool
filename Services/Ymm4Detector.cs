@@ -40,8 +40,10 @@ public static partial class Ymm4Detector
         var versions = versionDirs
             .Select(Path.GetFileName)
             .Where(d => d != null && versionPattern.IsMatch(d))
-            .Select(d => d!)
-            .OrderByDescending(d => new Version(d))
+            .Select(d => (Name: d!, Parsed: Version.TryParse(d, out var parsed) ? parsed : null))
+            .Where(x => x.Parsed != null)
+            .OrderByDescending(x => x.Parsed)
+            .Select(x => x.Name)
             .ToList();
 
         if (versions.Count == 0)

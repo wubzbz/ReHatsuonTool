@@ -14,7 +14,8 @@ public static class YmmpAppender
         string ymmpPath,
         string targetTimelineName,
         string? globalCharacterSettingsPath,
-        IEnumerable<(string CharacterName, string Serif, string Hatsuon)> lines)
+        IEnumerable<(string CharacterName, string Serif, string Hatsuon)> lines,
+        bool createBackup)
     {
         if (!File.Exists(ymmpPath))
             return new AppendResult(false, Texts.YmmpAppendFileNotFound, 0);
@@ -25,7 +26,23 @@ public static class YmmpAppender
 
         try
         {
-            var json = File.ReadAllText(ymmpPath);
+            string json;
+            long originalLength;
+            DateTime originalWriteTime;
+            try
+            {
+                json = File.ReadAllText(ymmpPath);
+                var info = new FileInfo(ymmpPath);
+                originalLength = info.Length;
+                originalWriteTime = info.LastWriteTimeUtc;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The usual cause is a project that is still open in YukkuriMovieMaker.
+                return new AppendResult(false,
+                    string.Format(Texts.YmmpAppendFileAccessFailed, ex.Message), 0);
+            }
+
             var root = JsonNode.Parse(json);
             if (root == null) return new AppendResult(false, Texts.YmmpAppendJsonParseFailed, 0);
 
@@ -33,20 +50,34 @@ public static class YmmpAppender
             if (timelines == null || timelines.Count == 0)
                 return new AppendResult(false, Texts.YmmpAppendNoTimelinesFound, 0);
 
-            // Find target timeline by name
+            if (string.IsNullOrWhiteSpace(targetTimelineName))
+                return new AppendResult(false, Texts.YmmpAppendTimelineNotSelected, 0);
+
+            // Find target timeline by name. Never fall back to another timeline:
+            // writing the lines into an unintended timeline is worse than failing.
             JsonNode? targetTimeline = null;
+            var matchCount = 0;
             foreach (var tl in timelines)
             {
-                var name = tl?["Name"]?.GetValue<string>() ?? "";
-                if (name == targetTimelineName)
-                {
-                    targetTimeline = tl;
-                    break;
-                }
+                if (tl?["Name"] is not JsonValue nameValue ||
+                    !nameValue.TryGetValue<string>(out var name) ||
+                    name != targetTimelineName)
+                    continue;
+
+                targetTimeline = tl;
+                matchCount++;
             }
-            targetTimeline ??= timelines[0];
-            if (targetTimeline == null)
-                return new AppendResult(false, Texts.YmmpAppendTimelineNotFound, 0);
+
+            if (matchCount == 0)
+                return new AppendResult(false,
+                    string.Format(Texts.YmmpAppendTimelineNotFound, targetTimelineName), 0);
+            if (matchCount > 1)
+                return new AppendResult(false,
+                    string.Format(Texts.YmmpAppendTimelineAmbiguous, targetTimelineName), 0);
+
+            if (targetTimeline is null)
+                return new AppendResult(false,
+                    string.Format(Texts.YmmpAppendTimelineNotFound, targetTimelineName), 0);
 
             var items = targetTimeline["Items"]?.AsArray();
             if (items == null)
@@ -59,22 +90,33 @@ public static class YmmpAppender
             var requiredChars = validLines.Select(l => l.CharacterName).Distinct().ToList();
             var charMap = EnsureCharacters(root, globalCharacterSettingsPath, requiredChars);
 
-            // Read FPS
-            int fps = 60;
-            var fpsNode = targetTimeline["VideoInfo"]?["FPS"];
-            if (fpsNode != null) fps = fpsNode.GetValue<int>();
+            // Refuse to create voice items for characters that exist neither in the project
+            // nor in the global character settings: they would reference a voice that
+            // YukkuriMovieMaker cannot resolve.
+            var missingChars = requiredChars.Where(n => !charMap.ContainsKey(n)).ToList();
+            if (missingChars.Count > 0)
+                return new AppendResult(false,
+                    string.Format(Texts.YmmpAppendCharacterMissing, string.Join(", ", missingChars)), 0);
 
-            // Calculate start frame
+            // Read FPS from the target timeline; fall back to a sibling timeline when the target
+            // does not declare one, and refuse to guess a frame rate.
+            var fps = ReadFps(targetTimeline) ?? ReadFps(timelines);
+            if (fps is null or <= 0)
+                return new AppendResult(false, Texts.YmmpAppendFpsMissing, 0);
+            var framesPerSecond = fps.Value;
+
+            // Append after the item that ends last. YMM4 does not keep Items sorted by
+            // frame, so the last array element is not necessarily the last item in time.
             int startFrame = 0;
-            if (items.Count > 0)
+            foreach (var item in items)
             {
-                var lastItem = items[^1];
-                var lastFrame = lastItem?["Frame"]?.GetValue<int>() ?? 0;
-                var lastLength = lastItem?["Length"]?.GetValue<int>() ?? 300;
-                startFrame = lastFrame + lastLength;
+                var frame = item?["Frame"]?.GetValue<int>() ?? 0;
+                var length = item?["Length"]?.GetValue<int>() ?? 0;
+                if (frame + length > startFrame)
+                    startFrame = frame + length;
             }
 
-            int frameDuration = fps * 1; // 1 second default per item
+            int frameDuration = framesPerSecond * 1; // 1 second default per item
             int currentFrame = startFrame;
 
             foreach (var line in validLines)
@@ -86,16 +128,70 @@ public static class YmmpAppender
             }
 
             // Update timeline Length and MaxLayer
-            UpdateTimelineMeta(targetTimeline, fps);
+            UpdateTimelineMeta(targetTimeline, framesPerSecond);
 
             // Write back with Japanese text preserved
             var options = new JsonSerializerOptions
             {
+                // Required: JsonNode.ToJsonString freezes a custom options instance, and that
+                // throws unless a type info resolver is set (even though only nodes are written).
                 TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
                 Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(
                     System.Text.Unicode.UnicodeRanges.All)
             };
-            File.WriteAllText(ymmpPath, root.ToJsonString(options));
+
+            // Write to a sibling file first, then swap it in: a failed or interrupted write must
+            // never leave the user's project truncated. The previous version is kept as
+            // <project>.ymmp.bak only when the user asked for it.
+            var directory = Path.GetDirectoryName(Path.GetFullPath(ymmpPath))!;
+            var tempPath = Path.Combine(directory,
+                Path.GetFileName(ymmpPath) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+
+            try
+            {
+                File.WriteAllText(tempPath, root.ToJsonString(options));
+            }
+            catch (Exception ex)
+            {
+                TryDelete(tempPath);
+                return new AppendResult(false,
+                    string.Format(Texts.YmmpAppendTempWriteFailed, ex.Message), 0);
+            }
+
+            // Refuse to overwrite edits made by another program while the lines were converted:
+            // the snapshot in memory is older than what is on disk now. Checked before the backup
+            // so a failed append leaves the previous .bak untouched as well.
+            var current = new FileInfo(ymmpPath);
+            if (current.Length != originalLength || current.LastWriteTimeUtc != originalWriteTime)
+            {
+                TryDelete(tempPath);
+                return new AppendResult(false, Texts.YmmpAppendFileChanged, 0);
+            }
+
+            if (createBackup)
+            {
+                try
+                {
+                    File.Copy(ymmpPath, ymmpPath + ".bak", overwrite: true);
+                }
+                catch (Exception ex)
+                {
+                    TryDelete(tempPath);
+                    return new AppendResult(false,
+                        string.Format(Texts.YmmpAppendBackupFailed, ex.Message), 0);
+                }
+            }
+
+            try
+            {
+                ReplaceFile(tempPath, ymmpPath);
+            }
+            catch (Exception ex)
+            {
+                TryDelete(tempPath);
+                return new AppendResult(false,
+                    string.Format(Texts.YmmpAppendReplaceFailed, ex.Message), 0);
+            }
 
             return new AppendResult(true, null, validLines.Count);
         }
@@ -105,10 +201,36 @@ public static class YmmpAppender
         }
     }
 
+    private static int? ReadFps(JsonNode? timeline)
+    {
+        if (timeline?["VideoInfo"]?["FPS"] is not JsonValue fpsValue)
+            return null;
+
+        if (fpsValue.TryGetValue<int>(out var fps))
+            return fps;
+
+        // Some projects store the frame rate as a JSON number with a fractional part.
+        if (fpsValue.TryGetValue<double>(out var asDouble) &&
+            asDouble > 0 &&
+            Math.Abs(asDouble - Math.Round(asDouble)) < 0.001)
+            return (int)Math.Round(asDouble);
+
+        return null;
+    }
+
+    private static int? ReadFps(JsonArray timelines)
+    {
+        foreach (var timeline in timelines)
+        {
+            var fps = ReadFps(timeline);
+            if (fps is > 0) return fps;
+        }
+        return null;
+    }
+
     private static Dictionary<string, JsonNode> EnsureCharacters(
         JsonNode root, string? globalSettingsPath, List<string> requiredNames)
-    {
-        var map = new Dictionary<string, JsonNode>();
+    {        var map = new Dictionary<string, JsonNode>();
         var charsArray = root["Characters"]?.AsArray();
         if (charsArray == null)
         {
@@ -300,5 +422,35 @@ public static class YmmpAppender
         }
         timeline["Length"] = Math.Max(maxFrame, 1);
         timeline["MaxLayer"] = maxLayer;
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="targetPath"/> with <paramref name="tempPath"/>. Falls back to a
+    /// plain move on file systems that do not support an atomic replace.
+    /// </summary>
+    private static void ReplaceFile(string tempPath, string targetPath)
+    {
+        try
+        {
+            File.Replace(tempPath, targetPath, destinationBackupFileName: null,
+                ignoreMetadataErrors: true);
+        }
+        catch (NotSupportedException)
+        {
+            File.Move(tempPath, targetPath, overwrite: true);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+            // Best effort: a leftover temp file must not mask the original error.
+        }
     }
 }

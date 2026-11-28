@@ -4,7 +4,9 @@ using ReHatsuonTool.Models;
 using ReHatsuonTool.Services;
 using System.IO;
 using System.Text;
+using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace ReHatsuonTool.ViewModels;
 
@@ -18,14 +20,21 @@ public class SaveViewModel : BaseViewModel
     private string _ymmpExistingCount = string.Empty;
     private string _ymmpStartTime = string.Empty;
     private string _appendStatus = string.Empty;
+    private string _pythonStatus = string.Empty;
     private bool _hasExportPath;
     private bool _keepLinesAfterAppend;
+    private bool _isPythonInitializing;
+    private bool _isAppending;
+    private string? _statusYmmpPath;
+    private DispatcherTimer? _initTimer;
+    private readonly CancellationToken _shutdownToken;
     private int _validLineCount;
 
-    public SaveViewModel(AppConfig config, AddLinesViewModel addLinesVm)
+    public SaveViewModel(AppConfig config, AddLinesViewModel addLinesVm, CancellationToken shutdownToken)
     {
         _config = config;
         _addLinesVm = addLinesVm;
+        _shutdownToken = shutdownToken;
         ExportCsvCommand = new RelayCommand(ExportCsv);
         AppendToYmmpCommand = new RelayCommand(AppendToYmmp);
     }
@@ -45,6 +54,19 @@ public class SaveViewModel : BaseViewModel
         get => _keepLinesAfterAppend;
         set => SetProperty(ref _keepLinesAfterAppend, value);
     }
+
+    /// <summary>Persisted setting: keep a .bak copy of the project before appending.</summary>
+    public bool BackupBeforeAppend
+    {
+        get => _config.BackupBeforeAppend;
+        set
+        {
+            if (_config.BackupBeforeAppend == value) return;
+            _config.BackupBeforeAppend = value;
+            _config.Save();
+            OnPropertyChanged();
+        }
+    }
     public string YmmpPath { get => _ymmpPath; set => SetProperty(ref _ymmpPath, value); }
     public string YmmpTimeline { get => _ymmpTimeline; set => SetProperty(ref _ymmpTimeline, value); }
     public string YmmpExistingCount { get => _ymmpExistingCount; set => SetProperty(ref _ymmpExistingCount, value); }
@@ -56,18 +78,69 @@ public class SaveViewModel : BaseViewModel
         set => SetProperty(ref _appendStatus, value);
     }
 
+    /// <summary>State of the Python bridge, refreshed every time the page is shown.</summary>
+    public string PythonStatus
+    {
+        get => _pythonStatus;
+        set => SetProperty(ref _pythonStatus, value);
+    }
+
     public bool CanSave => _validLineCount > 0;
-    public int ValidLineCount { get => _validLineCount; set { SetProperty(ref _validLineCount, value); OnPropertyChanged(nameof(CanSave)); } }
+    public int ValidLineCount
+    {
+        get => _validLineCount;
+        set
+        {
+            SetProperty(ref _validLineCount, value);
+            OnPropertyChanged(nameof(CanSave));
+            OnPropertyChanged(nameof(CanAppend));
+        }
+    }
+
+    /// <summary>True while the conversion engine is being initialized in the background.</summary>
+    public bool IsPythonInitializing
+    {
+        get => _isPythonInitializing;
+        private set
+        {
+            if (SetProperty(ref _isPythonInitializing, value))
+            {
+                OnPropertyChanged(nameof(CanAppend));
+                OnPropertyChanged(nameof(AppendButtonText));
+            }
+        }
+    }
+
+    /// <summary>True while an append is running, so a double click cannot write the batch twice.</summary>
+    public bool IsAppending
+    {
+        get => _isAppending;
+        private set
+        {
+            if (SetProperty(ref _isAppending, value))
+                OnPropertyChanged(nameof(CanAppend));
+        }
+    }
+
+    public bool CanAppend => CanSave && !IsPythonInitializing && !IsAppending;
+
+    public string AppendButtonText =>
+        IsPythonInitializing ? Texts.SaveAppendButtonInitializing : Texts.SaveAppendButton;
 
     public void Load()
     {
-        // Show Python diagnostic (only first time, don't overwrite append status)
-        if (string.IsNullOrEmpty(_appendStatus) || _appendStatus.StartsWith("Python"))
-            AppendStatus = PythonHatsuonService.Diagnose();
+        // Never block the page transition on Python startup: queue the warm-up so the page can
+        // render first; CanAppend stays false and the button explains the wait meanwhile.
+        StartPythonDiagnose();
 
         ValidLineCount = _addLinesVm.ValidLines.Count();
 
         var path = _config.YmmpFilePath;
+
+        // A status message from another project would be misleading here.
+        if (!string.Equals(_statusYmmpPath, path, StringComparison.OrdinalIgnoreCase))
+            AppendStatus = string.Empty;
+
         if (!string.IsNullOrEmpty(path))
         {
             YmmpPath = path;
@@ -85,6 +158,74 @@ public class SaveViewModel : BaseViewModel
         }
     }
 
+    /// <summary>
+    /// Warms the conversion engine up after the page has been rendered. The work stays on the UI
+    /// thread (pythonnet expects initialization and shutdown on the same thread) but runs once the
+    /// fade-in is over, so entering the page is never blocked by the ~0.5 s Python start-up.
+    /// </summary>
+    private void StartPythonDiagnose()
+    {
+        if (IsPythonInitializing) return;
+
+        // No runtime, or a successful diagnostic already cached: nothing heavy to do.
+        if (!PythonHatsuonService.IsAvailable || PythonHatsuonService.IsReady)
+        {
+            PythonStatus = PythonHatsuonService.Diagnose();
+            return;
+        }
+
+        IsPythonInitializing = true;
+        PythonStatus = Texts.PythonInitializing;
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null)
+        {
+            ApplyDiagnose();
+            return;
+        }
+
+        // 250 ms covers the 150 ms page fade, so the hint is visible while the engine starts.
+        _initTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(250)
+        };
+        _initTimer.Tick += (sender, _) =>
+        {
+            ((DispatcherTimer)sender!).Stop();
+            _initTimer = null;
+            ApplyDiagnose();
+        };
+        _initTimer.Start();
+    }
+
+    /// <summary>Called when the page is left: cancel a warm-up that has not started yet.</summary>
+    public void Leave()
+    {
+        if (_initTimer is not { IsEnabled: true }) return;
+
+        _initTimer.Stop();
+        _initTimer = null;
+        IsPythonInitializing = false;
+    }
+
+    private void ApplyDiagnose()
+    {
+        try
+        {
+            if (_shutdownToken.IsCancellationRequested) return;
+
+            PythonStatus = PythonHatsuonService.Diagnose();
+        }
+        catch (Exception ex)
+        {
+            PythonStatus = string.Format(Texts.PythonNetError, ex.Message);
+        }
+        finally
+        {
+            IsPythonInitializing = false;
+        }
+    }
+
     private void ExportCsv()
     {
         var dialog = new SaveFileDialog
@@ -99,16 +240,10 @@ public class SaveViewModel : BaseViewModel
 
         try
         {
-            var sb = new StringBuilder();
-            foreach (var line in _addLinesVm.ValidLines)
-            {
-                sb.Append(line.Character?.Name ?? "?");
-                sb.Append(',');
-                sb.Append(line.Text.Replace("\r", "").Replace("\n", "\\n"));
-                sb.AppendLine();
-            }
-
-            File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            var rows = _addLinesVm.ValidLines.Select(
+                line => (Character: line.Character?.Name ?? "?", Text: line.Text));
+            var csv = CsvFile.Write(rows);
+            File.WriteAllText(dialog.FileName, csv, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
             ExportSavedPath = dialog.FileName;
         }
         catch (Exception ex)
@@ -118,6 +253,21 @@ public class SaveViewModel : BaseViewModel
     }
 
     private void AppendToYmmp()
+    {
+        if (IsPythonInitializing || IsAppending) return;
+
+        IsAppending = true;
+        try
+        {
+            AppendToYmmpCore();
+        }
+        finally
+        {
+            IsAppending = false;
+        }
+    }
+
+    private void AppendToYmmpCore()
     {
         var path = _config.YmmpFilePath;
         var timeline = _addLinesVm.SelectedTimelineName ?? "";
@@ -137,29 +287,31 @@ public class SaveViewModel : BaseViewModel
         var validList = _addLinesVm.ValidLines.ToList();
         var serifItems = validList
             .Select((l, i) => (Index: i, Serif: l.Text)).ToList();
-        var hatsuonMap = PythonHatsuonService.Convert(serifItems);
+        var conversion = PythonHatsuonService.Convert(serifItems);
 
-        bool anyConverted = false;
-        for (int i = 0; i < validList.Count; i++)
+        if (!conversion.Success)
         {
-            if (hatsuonMap.TryGetValue(i, out var h) && h != validList[i].Text)
-                anyConverted = true;
+            // Do not write a project whose voice items carry untranslated serifs: fail loudly
+            // and keep the lines so the user can retry after fixing the environment.
+            AppendStatus = string.Format(Texts.SaveConversionFailed, conversion.Error);
+            return;
         }
-        if (!anyConverted && validList.Count > 0)
-            AppendStatus = Texts.SaveConversionFallback;
 
         var lines = validList.Select((l, i) => (
             CharacterName: l.Character?.Name ?? "?",
             Serif: l.Text,
-            Hatsuon: hatsuonMap.TryGetValue(i, out var h) ? h : l.Text
+            Hatsuon: conversion.Hatsuon.GetValueOrDefault(i, string.Empty)
         ));
 
         var result = YmmpAppender.Append(path, timeline,
-            _config.CharacterSettingsPath, lines);
+            _config.CharacterSettingsPath, lines, _config.BackupBeforeAppend);
         if (result.Success)
         {
             var now = DateTime.Now.ToString("HH:mm:ss");
-            AppendStatus = string.Format(Texts.SaveAppendSuccess, now, result.AppendedCount, timeline);
+            AppendStatus = string.Format(
+                _config.BackupBeforeAppend ? Texts.SaveAppendSuccessBackedUp : Texts.SaveAppendSuccess,
+                now, result.AppendedCount, timeline);
+            _statusYmmpPath = path;
 
             if (!_keepLinesAfterAppend)
             {

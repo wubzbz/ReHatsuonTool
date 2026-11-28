@@ -66,7 +66,7 @@ public class MainViewModel : BaseViewModel
         Config = AppConfig.Load();
         SetupViewModel = new SetupViewModel(Config);
         AddLinesViewModel = new AddLinesViewModel(Config);
-        SaveViewModel = new SaveViewModel(Config, AddLinesViewModel);
+        SaveViewModel = new SaveViewModel(Config, AddLinesViewModel, _cts.Token);
 
         var ver = Assembly.GetExecutingAssembly().GetName().Version!;
         _versionText = $"v{ver.ToString(3)}";
@@ -140,7 +140,7 @@ public class MainViewModel : BaseViewModel
                 var appDispatcher = Application.Current?.Dispatcher;
                 appDispatcher?.Invoke(() =>
                     {
-                        UpdateHintText = string.Format(Texts.UpdateAvailable, VersionText);
+                        UpdateHintText = string.Format(Texts.UpdateAvailable, Config.LatestVersion);
                         HasUpdate = true;
                     });
             }
@@ -152,6 +152,9 @@ public class MainViewModel : BaseViewModel
         get => _currentPage;
         set
         {
+            if (_currentPage == PageType.Save && value != PageType.Save)
+                SaveViewModel.Leave();
+
             if (SetProperty(ref _currentPage, value))
             {
                 CurrentPageViewModel = value switch
@@ -177,6 +180,9 @@ public class MainViewModel : BaseViewModel
     }
 
     public bool CanNavigateToAddLines => SetupViewModel.IsSetupComplete;
+
+    // Intentionally gated on valid lines: with an empty list the save page has nothing to do,
+    // and keeping it unreachable avoids a few edge cases.
     public bool CanNavigateToSave => SetupViewModel.IsSetupComplete && AddLinesViewModel.HasValidLines;
 
     public void Navigate(PageType page)
