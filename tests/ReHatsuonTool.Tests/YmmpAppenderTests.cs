@@ -97,6 +97,68 @@ public sealed class YmmpAppenderTests : IDisposable
     }
 
     [Fact]
+    public void RejectsAnEmptyTimelineName()
+    {
+        var path = WriteProject("empty-name.ymmp");
+        var before = Sha256(path);
+
+        var result = YmmpAppender.Append(path, "", null, OneLine(), createBackup: false);
+
+        Assert.False(result.Success);
+        Assert.Equal(before, Sha256(path));
+    }
+
+    [Fact]
+    public void RejectsAmbiguousTimelineNames()
+    {
+        var path = WriteProject("duplicate.ymmp", project =>
+        {
+            var timelines = project["Timelines"]!.AsArray();
+            timelines.Add(timelines[0]!.DeepClone());
+        });
+        var before = Sha256(path);
+
+        var result = YmmpAppender.Append(path, Timeline, null, OneLine(), createBackup: false);
+
+        Assert.False(result.Success);
+        Assert.Contains("多条", result.Error ?? "");
+        Assert.Equal(before, Sha256(path));
+    }
+
+    [Fact]
+    public void UsesSiblingTimelineFpsWhenTargetHasNone()
+    {
+        var path = WriteProject("fps-fallback.ymmp", project =>
+        {
+            var timelines = project["Timelines"]!.AsArray();
+            var sibling = (JsonObject)timelines[0]!.DeepClone();
+            sibling["Name"] = "另一个";
+            sibling["VideoInfo"] = new JsonObject { ["FPS"] = 60 };
+            timelines.Add(sibling);
+            timelines[0]!.AsObject().Remove("VideoInfo");
+        });
+
+        var result = YmmpAppender.Append(path, Timeline, null, OneLine(), createBackup: false);
+
+        Assert.True(result.Success, result.Error ?? "append failed");
+        var root = JsonNode.Parse(File.ReadAllText(path))!;
+        var item = root["Timelines"]!.AsArray()[0]!["Items"]!.AsArray()[^1]!;
+        Assert.Equal(60, item["Length"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void RejectsAProjectWithoutAnyFps()
+    {
+        var path = WriteProject("no-fps.ymmp", project =>
+            project["Timelines"]!.AsArray()[0]!.AsObject().Remove("VideoInfo"));
+
+        var result = YmmpAppender.Append(path, Timeline, null, OneLine(), createBackup: false);
+
+        Assert.False(result.Success);
+        Assert.Contains("帧率", result.Error ?? "");
+    }
+
+    [Fact]
     public void BackupKeepsTheOriginalFile()
     {
         var path = WriteProject("backup.ymmp");

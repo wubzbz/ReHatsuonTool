@@ -152,6 +152,9 @@ public class MainViewModel : BaseViewModel
         get => _currentPage;
         set
         {
+            if (_currentPage == PageType.Save && value != PageType.Save)
+                SaveViewModel.Leave();
+
             if (SetProperty(ref _currentPage, value))
             {
                 CurrentPageViewModel = value switch
@@ -177,7 +180,12 @@ public class MainViewModel : BaseViewModel
     }
 
     public bool CanNavigateToAddLines => SetupViewModel.IsSetupComplete;
-    public bool CanNavigateToSave => SetupViewModel.IsSetupComplete && AddLinesViewModel.HasValidLines;
+
+    // The save page also shows the project summary and the backup option, so it stays reachable
+    // even after the lines were cleared by a successful append.
+    public bool CanNavigateToSave =>
+        SetupViewModel.IsSetupComplete &&
+        (AddLinesViewModel.HasValidLines || !string.IsNullOrEmpty(Config.YmmpFilePath));
 
     public void Navigate(PageType page)
     {

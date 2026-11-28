@@ -23,7 +23,7 @@ public static class Texts
     public const string Ymm4StepWarning = "请选择YMM4所在的目录 (含有 YukkuriMovieMaker.exe)";
     public const string YmmpStepTitle = "2. 选择 ymmp 项目";
     public const string YmmpStepHint = "YourProject.ymmp";
-    public const string YmmpStepWarning = "请选择有效的 ymmp 项目 (Timelines.Items 不能为空)";
+    public const string YmmpStepWarning = "请选择有效的 ymmp 项目（Timelines 非空，且每条时间线包含 Items）";
 
     // AddLines page
     public const string AddLinesPageTitle = "添加台词";
@@ -71,6 +71,10 @@ public static class Texts
     public const string CsvImportFailed = "CSV 导入失败: {0}";
     public const string CsvImportPartial = "已导入 {0} 条，跳过 {1} 条。\n找不到这些角色: {2}\n\n请确认 CSV 中的角色名与 YMM4 的角色设置一致。";
     public const string CsvImportEmpty = "没有从 CSV 读到可用的台词。\n\n格式应为「角色名,台词」，一行一条；角色名需与 YMM4 的角色设置一致。";
+    public const string CsvImportSummary = "已导入 {0} 条，跳过 {1} 条。";
+    public const string CsvImportSkippedDetail = "\n其中空台词或格式不符 {0} 条，角色不存在 {1} 条。";
+    public const string CsvImportUnknownNames = "\n找不到这些角色: {0}";
+    public const string CsvImportConfirmMessage = "表格中已有 {0} 条台词。\n\n是：追加到现有台词之后\n否：替换为导入内容\n取消：不导入";
     public const string SaveYmmpItemsCountUnit = " 个";
     public const string SaveYmmpStartTimeFormat = "时间码：{0:D2}:{1:D2}:{2:D2}.{3:D2}  |  帧数：{4}";
     public const string SaveMessageBoxErrorTitle = "错误";
@@ -88,6 +92,12 @@ public static class Texts
     public const string YmmpAppendCharacterMissing = "项目中找不到角色: {0}";
     public const string YmmpAppendFileAccessFailed = "无法读写项目文件（请确认 YMM4 没有打开它）: {0}";
     public const string YmmpAppendBackupFailed = "备份原项目失败，未写入项目（可关闭备份后重试）: {0}";
+    public const string YmmpAppendTimelineNotSelected = "尚未选择目标时间线";
+    public const string YmmpAppendTimelineAmbiguous = "存在多条名为 \"{0}\" 的时间线，无法确定要写入哪一条";
+    public const string YmmpAppendFpsMissing = "无法确定时间线帧率（VideoInfo.FPS 缺失或不是整数）";
+    public const string YmmpAppendTempWriteFailed = "无法写入临时文件（磁盘空间或权限不足）: {0}";
+    public const string YmmpAppendReplaceFailed = "无法替换项目文件（可能被占用或只读）: {0}";
+    public const string YmmpAppendFileChanged = "项目文件在追加期间被其他程序修改，已取消写入，请重试";
 
     // Ymm4 detection
     public const string DetectDirEmpty = "请输入 YMM4 安装目录";
@@ -96,7 +106,8 @@ public static class Texts
     public const string DetectNoUserSetting = "找到 exe，但 user\\setting 目录不存在（可能尚未运行过 YMM4）";
     public const string DetectNoVersionFolder = "user\\setting 下未找到版本号文件夹";
     public const string DetectNoCharSettings = "找到版本 {0}，但角色设定文件不存在";
-    public const string DetectVersionFormat = "YMM4 版本: {0}";
+    public const string DetectNoAquesTalkChars = "角色设置里没有 AquesTalk 角色，请先在 YMM4 中添加一个 AquesTalk 角色";
+    public const string DetectFailed = "检测 YMM4 目录失败: {0}";    public const string DetectVersionFormat = "YMM4 版本: {0}";
     public const string DetectVersionFailed = "无法检测版本";
 
     // Ymmp validation
@@ -129,6 +140,7 @@ public static class Texts
     public const string PythonMandarinError = "Python.NET {0} 已就绪，但 yukkurimandarin 不可用: {1}";
     public const string PythonMandarinImportFailed = "yukkurimandarin 加载失败: {0}";
     public const string PythonConvertFailed = "第 {0} 行发音转换失败: {1}";
+    public const string PythonConvertEmpty = "第 {0} 行没有生成发音（{1}），已取消写入";
     public const string PythonInitializing = "正在初始化转换引擎…";
 
     // Update checking

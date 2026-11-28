@@ -25,6 +25,9 @@ public static class PythonHatsuonService
     private static string? _pythonDir;
     private static bool _initialized;
     private static string? _okDiagnostic;
+    private static string? _failedDiagnostic;
+    private static DateTime _failedAtUtc;
+    private static readonly TimeSpan FailureCacheDuration = TimeSpan.FromSeconds(30);
 
     private static string PythonDir => _pythonDir ??= FindPythonDir();
     private static string PythonDll => Path.Combine(PythonDir, "python313.dll");
@@ -48,12 +51,30 @@ public static class PythonHatsuonService
     /// <summary>True once a diagnostic succeeded, i.e. further <see cref="Diagnose"/> calls are cheap.</summary>
     public static bool IsReady => _okDiagnostic != null;
 
+    /// <summary>Reports the state of the whole chain, caching both success and failure.</summary>
+    public static string Diagnose()
+    {
+        if (_okDiagnostic != null)
+            return _okDiagnostic;
+
+        if (_failedDiagnostic != null && DateTime.UtcNow - _failedAtUtc < FailureCacheDuration)
+            return _failedDiagnostic;
+
+        var result = DiagnoseCore();
+        if (_okDiagnostic == null)
+        {
+            _failedDiagnostic = result;
+            _failedAtUtc = DateTime.UtcNow;
+        }
+        return result;
+    }
+
     /// <summary>
     /// Reports the state of the whole chain: the runtime, the Python.NET bridge and a real
     /// conversion through yukkurimandarin. A healthy result is cached, because the check loads
     /// the jieba dictionary.
     /// </summary>
-    public static string Diagnose()
+    private static string DiagnoseCore()
     {
         if (_okDiagnostic != null)
             return _okDiagnostic;
@@ -155,7 +176,17 @@ public static class PythonHatsuonService
                 {
                     try
                     {
-                        hatsuon[item.Index] = convertFunc(item.Serif).ToString();
+                        var converted = convertFunc(item.Serif).ToString();
+
+                        // A CJK serif must produce kana; an empty result would silently create a
+                        // voice item without any pronunciation.
+                        if (string.IsNullOrWhiteSpace(converted) && ContainsCjk(item.Serif))
+                        {
+                            return ConversionResult.Failed(string.Format(
+                                Texts.PythonConvertEmpty, item.Index + 1, item.Serif));
+                        }
+
+                        hatsuon[item.Index] = converted;
                     }
                     catch (Exception ex)
                     {
@@ -174,6 +205,16 @@ public static class PythonHatsuonService
         }
 
         return ConversionResult.Completed(hatsuon);
+    }
+
+    /// <summary>True when the text contains a CJK ideograph, i.e. a character that needs kana.</summary>
+    private static bool ContainsCjk(string text)
+    {
+        foreach (var c in text)
+        {
+            if (c is >= '\u3400' and <= '\u9FFF') return true;
+        }
+        return false;
     }
 
     /// <summary>

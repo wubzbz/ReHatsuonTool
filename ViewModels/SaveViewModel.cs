@@ -24,6 +24,9 @@ public class SaveViewModel : BaseViewModel
     private bool _hasExportPath;
     private bool _keepLinesAfterAppend;
     private bool _isPythonInitializing;
+    private bool _isAppending;
+    private string? _statusYmmpPath;
+    private DispatcherTimer? _initTimer;
     private readonly CancellationToken _shutdownToken;
     private int _validLineCount;
 
@@ -108,7 +111,18 @@ public class SaveViewModel : BaseViewModel
         }
     }
 
-    public bool CanAppend => CanSave && !IsPythonInitializing;
+    /// <summary>True while an append is running, so a double click cannot write the batch twice.</summary>
+    public bool IsAppending
+    {
+        get => _isAppending;
+        private set
+        {
+            if (SetProperty(ref _isAppending, value))
+                OnPropertyChanged(nameof(CanAppend));
+        }
+    }
+
+    public bool CanAppend => CanSave && !IsPythonInitializing && !IsAppending;
 
     public string AppendButtonText =>
         IsPythonInitializing ? Texts.SaveAppendButtonInitializing : Texts.SaveAppendButton;
@@ -122,6 +136,11 @@ public class SaveViewModel : BaseViewModel
         ValidLineCount = _addLinesVm.ValidLines.Count();
 
         var path = _config.YmmpFilePath;
+
+        // A status message from another project would be misleading here.
+        if (!string.Equals(_statusYmmpPath, path, StringComparison.OrdinalIgnoreCase))
+            AppendStatus = string.Empty;
+
         if (!string.IsNullOrEmpty(path))
         {
             YmmpPath = path;
@@ -166,25 +185,35 @@ public class SaveViewModel : BaseViewModel
         }
 
         // 250 ms covers the 150 ms page fade, so the hint is visible while the engine starts.
-        var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
+        _initTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
         {
             Interval = TimeSpan.FromMilliseconds(250)
         };
-        timer.Tick += (sender, _) =>
+        _initTimer.Tick += (sender, _) =>
         {
             ((DispatcherTimer)sender!).Stop();
+            _initTimer = null;
             ApplyDiagnose();
         };
-        timer.Start();
+        _initTimer.Start();
+    }
+
+    /// <summary>Called when the page is left: cancel a warm-up that has not started yet.</summary>
+    public void Leave()
+    {
+        if (_initTimer is not { IsEnabled: true }) return;
+
+        _initTimer.Stop();
+        _initTimer = null;
+        IsPythonInitializing = false;
     }
 
     private void ApplyDiagnose()
     {
-        if (_shutdownToken.IsCancellationRequested)
-            return;
-
         try
         {
+            if (_shutdownToken.IsCancellationRequested) return;
+
             PythonStatus = PythonHatsuonService.Diagnose();
         }
         catch (Exception ex)
@@ -225,8 +254,21 @@ public class SaveViewModel : BaseViewModel
 
     private void AppendToYmmp()
     {
-        if (IsPythonInitializing) return;
+        if (IsPythonInitializing || IsAppending) return;
 
+        IsAppending = true;
+        try
+        {
+            AppendToYmmpCore();
+        }
+        finally
+        {
+            IsAppending = false;
+        }
+    }
+
+    private void AppendToYmmpCore()
+    {
         var path = _config.YmmpFilePath;
         var timeline = _addLinesVm.SelectedTimelineName ?? "";
 
@@ -269,6 +311,7 @@ public class SaveViewModel : BaseViewModel
             AppendStatus = string.Format(
                 _config.BackupBeforeAppend ? Texts.SaveAppendSuccessBackedUp : Texts.SaveAppendSuccess,
                 now, result.AppendedCount, timeline);
+            _statusYmmpPath = path;
 
             if (!_keepLinesAfterAppend)
             {
