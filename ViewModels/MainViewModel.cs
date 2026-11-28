@@ -181,11 +181,9 @@ public class MainViewModel : BaseViewModel
 
     public bool CanNavigateToAddLines => SetupViewModel.IsSetupComplete;
 
-    // The save page also shows the project summary and the backup option, so it stays reachable
-    // even after the lines were cleared by a successful append.
-    public bool CanNavigateToSave =>
-        SetupViewModel.IsSetupComplete &&
-        (AddLinesViewModel.HasValidLines || !string.IsNullOrEmpty(Config.YmmpFilePath));
+    // Intentionally gated on valid lines: with an empty list the save page has nothing to do,
+    // and keeping it unreachable avoids a few edge cases.
+    public bool CanNavigateToSave => SetupViewModel.IsSetupComplete && AddLinesViewModel.HasValidLines;
 
     public void Navigate(PageType page)
     {
