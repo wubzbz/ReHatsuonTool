@@ -55,7 +55,7 @@ public static class Texts
     public const string SaveAppendSuccess = "已在 {0} 追加 {1} 个语音物件到时间线 \"{2}\"";
     public const string SaveYmmpNotFound = "ymmp 文件不存在";
     public const string SavePythonUnavailable = "Python 不可用。请检查 python 文件夹位置。";
-    public const string SaveConversionFallback = "⚠ 发音转换未生效，已回退到原文。";
+    public const string SaveConversionFailed = "发音转换失败，未写入项目: {0}";
     public const string SaveYmmpAppendFailed = "追加失败: {0}";
     public const string SaveCsvExportFailed = "CSV export failed: {0}";
     public const string SaveCsvDialogTitle = "导出 CSV 台本";
@@ -110,9 +110,12 @@ public static class Texts
     public const string DlgYmmpFilter = "YMM4 项目 (*.ymmp)|*.ymmp|所有文件 (*.*)|*.*";
 
     // Python diagnostics
-    public const string PythonDllNotFound = "Python DLL not found. Searched: {0}";
-    public const string PythonNetOk = "Python.NET OK. {0}";
-    public const string PythonNetError = "Python.NET error: {0}";
+    public const string PythonDllNotFound = "找不到 Python 运行库，已尝试: {0}";
+    public const string PythonNetError = "Python.NET 初始化失败: {0}";
+    public const string PythonMandarinOk = "Python.NET {0} · yukkurimandarin {1} · 试转换「{2}」";
+    public const string PythonMandarinError = "Python.NET {0} 已就绪，但 yukkurimandarin 不可用: {1}";
+    public const string PythonMandarinImportFailed = "yukkurimandarin 加载失败: {0}";
+    public const string PythonConvertFailed = "第 {0} 行发音转换失败: {1}";
 
     // Update checking
     public const string UpdateAvailable = "✨点击更新 ← {0}";

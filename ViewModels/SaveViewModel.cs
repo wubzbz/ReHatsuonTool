@@ -18,6 +18,7 @@ public class SaveViewModel : BaseViewModel
     private string _ymmpExistingCount = string.Empty;
     private string _ymmpStartTime = string.Empty;
     private string _appendStatus = string.Empty;
+    private string _pythonStatus = string.Empty;
     private bool _hasExportPath;
     private bool _keepLinesAfterAppend;
     private int _validLineCount;
@@ -56,14 +57,21 @@ public class SaveViewModel : BaseViewModel
         set => SetProperty(ref _appendStatus, value);
     }
 
+    /// <summary>State of the Python bridge, refreshed every time the page is shown.</summary>
+    public string PythonStatus
+    {
+        get => _pythonStatus;
+        set => SetProperty(ref _pythonStatus, value);
+    }
+
     public bool CanSave => _validLineCount > 0;
     public int ValidLineCount { get => _validLineCount; set { SetProperty(ref _validLineCount, value); OnPropertyChanged(nameof(CanSave)); } }
 
     public void Load()
     {
-        // Show Python diagnostic (only first time, don't overwrite append status)
-        if (string.IsNullOrEmpty(_appendStatus) || _appendStatus.StartsWith("Python"))
-            AppendStatus = PythonHatsuonService.Diagnose();
+        // Report the state of the Python bridge on its own line: append results keep
+        // AppendStatus, so a diagnostic can never hide a success or a failure message.
+        PythonStatus = PythonHatsuonService.Diagnose();
 
         ValidLineCount = _addLinesVm.ValidLines.Count();
 
@@ -137,21 +145,20 @@ public class SaveViewModel : BaseViewModel
         var validList = _addLinesVm.ValidLines.ToList();
         var serifItems = validList
             .Select((l, i) => (Index: i, Serif: l.Text)).ToList();
-        var hatsuonMap = PythonHatsuonService.Convert(serifItems);
+        var conversion = PythonHatsuonService.Convert(serifItems);
 
-        bool anyConverted = false;
-        for (int i = 0; i < validList.Count; i++)
+        if (!conversion.Success)
         {
-            if (hatsuonMap.TryGetValue(i, out var h) && h != validList[i].Text)
-                anyConverted = true;
+            // Do not write a project whose voice items carry untranslated serifs: fail loudly
+            // and keep the lines so the user can retry after fixing the environment.
+            AppendStatus = string.Format(Texts.SaveConversionFailed, conversion.Error);
+            return;
         }
-        if (!anyConverted && validList.Count > 0)
-            AppendStatus = Texts.SaveConversionFallback;
 
         var lines = validList.Select((l, i) => (
             CharacterName: l.Character?.Name ?? "?",
             Serif: l.Text,
-            Hatsuon: hatsuonMap.TryGetValue(i, out var h) ? h : l.Text
+            Hatsuon: conversion.Hatsuon.GetValueOrDefault(i, string.Empty)
         ));
 
         var result = YmmpAppender.Append(path, timeline,

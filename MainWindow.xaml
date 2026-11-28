@@ -572,6 +572,13 @@
                                           Foreground="{DynamicResource MaterialDesignBody}" />
 
                                 <TextBlock Margin="0,8,0,0"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource MaterialDesignBody}"
+                                           Opacity="0.75"
+                                           TextWrapping="Wrap"
+                                           Text="{Binding PythonStatus}" />
+
+                                <TextBlock Margin="0,4,0,0"
                                            FontSize="12"
                                            Foreground="{DynamicResource PrimaryHueDarkBrush}"
                                            TextWrapping="Wrap"

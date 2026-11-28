@@ -7,8 +7,24 @@ namespace ReHatsuonTool.Services;
 
 public static class PythonHatsuonService
 {
+    /// <summary>
+    /// Result of a batch conversion. When <see cref="Success"/> is false the batch must not be
+    /// appended: writing the serif as its own hatsuon produces a voice item that YukkuriMovieMaker
+    /// cannot pronounce, and the user would only notice after opening the project.
+    /// </summary>
+    public sealed record ConversionResult(bool Success, string? Error, IReadOnlyDictionary<int, string> Hatsuon)
+    {
+        public static ConversionResult Failed(string error) => new(false, error, new Dictionary<int, string>());
+
+        public static ConversionResult Completed(Dictionary<int, string> hatsuon) => new(true, null, hatsuon);
+    }
+
+    /// <summary>Probe text used by <see cref="Diagnose"/> to prove the whole chain works.</summary>
+    private const string DiagnoseSample = "测试";
+
     private static string? _pythonDir;
     private static bool _initialized;
+    private static string? _okDiagnostic;
 
     private static string PythonDir => _pythonDir ??= FindPythonDir();
     private static string PythonDll => Path.Combine(PythonDir, "python313.dll");
@@ -29,24 +45,55 @@ public static class PythonHatsuonService
 
     public static bool IsAvailable => File.Exists(PythonDll);
 
+    /// <summary>
+    /// Reports the state of the whole chain: the runtime, the Python.NET bridge and a real
+    /// conversion through yukkurimandarin. A healthy result is cached, because the check loads
+    /// the jieba dictionary.
+    /// </summary>
     public static string Diagnose()
     {
+        if (_okDiagnostic != null)
+            return _okDiagnostic;
+
         if (!IsAvailable)
             return string.Format(Texts.PythonDllNotFound, PythonDir);
+
         try
         {
             EnsureInitialized();
+        }
+        catch (Exception ex)
+        {
+            return string.Format(Texts.PythonNetError, ShortError(ex));
+        }
+
+        try
+        {
             using (Py.GIL())
             {
                 dynamic sys = Py.Import("sys");
-                string ver = sys.version.ToString();
-                ver = ver.Split('\n')[0];
-                return string.Format(Texts.PythonNetOk, ver);
+                // sys.version starts with the bare version, then build/compiler details.
+                string runtimeVersion = sys.version.ToString().Split('\n')[0].Trim().Split(' ')[0];
+
+                try
+                {
+                    dynamic ym = Py.Import("yukkurimandarin");
+                    string packageVersion = ym.__version__.ToString();
+                    string sample = ym.text_convert(DiagnoseSample).ToString();
+
+                    _okDiagnostic = string.Format(Texts.PythonMandarinOk,
+                        runtimeVersion, packageVersion, sample);
+                    return _okDiagnostic;
+                }
+                catch (Exception ex)
+                {
+                    return string.Format(Texts.PythonMandarinError, runtimeVersion, ShortError(ex));
+                }
             }
         }
         catch (Exception ex)
         {
-            return string.Format(Texts.PythonNetError, ex.Message);
+            return string.Format(Texts.PythonNetError, ShortError(ex));
         }
     }
 
@@ -66,59 +113,84 @@ public static class PythonHatsuonService
         _initialized = true;
     }
 
-    public static Dictionary<int, string> Convert(IEnumerable<(int Index, string Serif)> items)
+    public static ConversionResult Convert(IEnumerable<(int Index, string Serif)> items)
     {
-        var result = new Dictionary<int, string>();
-        if (!IsAvailable) return result;
-
         var inputList = items.ToList();
-        if (inputList.Count == 0) return result;
+        var hatsuon = new Dictionary<int, string>();
+        if (inputList.Count == 0)
+            return ConversionResult.Completed(hatsuon);
+
+        if (!IsAvailable)
+            return ConversionResult.Failed(string.Format(Texts.PythonDllNotFound, PythonDir));
 
         try
         {
             EnsureInitialized();
+        }
+        catch (Exception ex)
+        {
+            return ConversionResult.Failed(string.Format(Texts.PythonNetError, ShortError(ex)));
+        }
+
+        try
+        {
             using (Py.GIL())
             {
-                // Load yukkuri_mandarin (or placeholder)
                 dynamic convertFunc;
                 try
                 {
                     dynamic ym = Py.Import("yukkurimandarin");
                     convertFunc = ym.text_convert;
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Placeholder: return serif as-is
-                    foreach (var item in inputList)
-                        result[item.Index] = item.Serif;
-                    return result;
+                    return ConversionResult.Failed(
+                        string.Format(Texts.PythonMandarinImportFailed, ShortError(ex)));
                 }
 
                 foreach (var item in inputList)
                 {
                     try
                     {
-                        var hatsuon = convertFunc(item.Serif).ToString();
-                        result[item.Index] = hatsuon ?? item.Serif;
+                        hatsuon[item.Index] = convertFunc(item.Serif).ToString();
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        result[item.Index] = item.Serif;
+                        // A single failure aborts the batch: a line must never be written with
+                        // its serif as hatsuon just because the conversion threw.
+                        return ConversionResult.Failed(string.Format(
+                            Texts.PythonConvertFailed, item.Index + 1, ShortError(ex)));
                     }
                 }
             }
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[Python.NET] Error: {ex.Message}");
-            // Fallback
-            foreach (var item in inputList)
-            {
-                if (!result.ContainsKey(item.Index))
-                    result[item.Index] = item.Serif;
-            }
+            Debug.WriteLine($"[Python.NET] Error: {ex}");
+            return ConversionResult.Failed(string.Format(Texts.PythonNetError, ShortError(ex)));
         }
 
-        return result;
+        return ConversionResult.Completed(hatsuon);
+    }
+
+    /// <summary>
+    /// Python exceptions carry a multi-line traceback; keep the line that explains the failure.
+    /// </summary>
+    private static string ShortError(Exception ex)
+    {
+        var lines = ex.Message
+            .Split('\n')
+            .Select(l => l.Trim())
+            .Where(l => l.Length > 0 && !l.StartsWith("at ", StringComparison.Ordinal))
+            .ToList();
+
+        if (lines.Count == 0)
+            return ex.GetType().Name;
+
+        var message = lines.FirstOrDefault(l => l.Contains("rror", StringComparison.OrdinalIgnoreCase)
+                                                || l.Contains("xception", StringComparison.OrdinalIgnoreCase))
+                      ?? lines[^1];
+
+        return message.Length > 300 ? message[..300] + "…" : message;
     }
 }
