@@ -72,28 +72,36 @@
 
 ### 1. 准备 Python 运行时和依赖包
 
-前往 [Python 官方网站](https://www.python.org/downloads/windows/) 下载 Python 3.13 嵌入版（Windows x86-64 embeddable zip file），解压到 `ReHatsuonTool/python` 目录下。 然后安装 pip 和必要的 Python 包。
+`python/` 目录不纳入版本库（见 `.gitignore`），需要本地准备。前往 [Python 官方网站](https://www.python.org/downloads/windows/) 下载 **Python 3.13 嵌入版**（Windows x86-64 embeddable zip file），解压到仓库根目录下的 `python/`（与 `ReHatsuonTool.csproj` 同级），然后在 PowerShell 中执行：
 
-```bash
-cd ReHatsuonTool/python
+```powershell
+cd python
 
 # 安装 pip
 .\python.exe -c "import urllib.request; urllib.request.urlretrieve('https://bootstrap.pypa.io/get-pip.py', 'get-pip.py')"
 .\python.exe get-pip.py --no-warn-script-location
 
-# 修改 .pth 文件，启用 site 模块以支持第三方包
+# 启用 site 模块，让 Lib\site-packages 进入 sys.path
+$pthFile = 'python313._pth'
 (Get-Content $pthFile) -replace '#import site', 'import site' | Set-Content $pthFile
 
 # 安装 yukkuri-mandarin 和依赖包
 .\python.exe -m pip install setuptools wheel
-.\python.exe -m pip install yukkuri-mandarin[jieba]
+.\python.exe -m pip install "yukkuri-mandarin[jieba]"
 ```
 
 ### 2. 构建
 
-```bash
-dotnet build ReHatsuonTool/ReHatsuonTool.csproj -c Release
+```powershell
+dotnet build ReHatsuonTool.csproj -c Release
 ```
+
+> [!NOTE]
+> 普通 `dotnet build` 只生成程序本体，不会复制 `python/`。需要可直接运行的分发包时用 `dotnet publish`，`CopyPythonEmbedded` 目标会把 `python/` 复制到输出目录：
+>
+> ```powershell
+> dotnet publish ReHatsuonTool.csproj -c Release -r win-x64 --self-contained false -o publish
+> ```
 
 <center><a href="https://github.com/wubzbz/yukkuri-mandarin"><img src="./Images/badge.png" alt="badge" width="200"/></a></center>
 
