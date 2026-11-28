@@ -103,6 +103,15 @@ dotnet build ReHatsuonTool.csproj -c Release
 > dotnet publish ReHatsuonTool.csproj -c Release -r win-x64 --self-contained false -o publish
 > ```
 
+### 3. 运行测试
+
+```powershell
+dotnet run --project tests\ReHatsuonTool.Tests\ReHatsuonTool.Tests.csproj -c Debug
+```
+
+> [!NOTE]
+> 测试工程基于 xUnit.net v3 + Microsoft.Testing.Platform，本身就是一个可执行程序，用 `dotnet run` 直接运行。这里刻意不用 `dotnet test`：在部分受限环境中它需要回连 MSBuild 的命名管道（或打开父进程句柄），会被系统拒绝而无法执行测试。
+
 <center><a href="https://github.com/wubzbz/yukkuri-mandarin"><img src="./Images/badge.png" alt="badge" width="200"/></a></center>
 
 ## 许可证

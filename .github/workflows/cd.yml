@@ -95,10 +95,12 @@ jobs:
             Remove-Item "$sp\$d" -Recurse -Force -ErrorAction SilentlyContinue
           }
 
-      - name: Prepare local NuGet cache
+      - name: Run tests
         if: steps.check-release.outputs.skip != 'true'
         shell: pwsh
-        run: New-Item -ItemType Directory -Force -Path packages
+        env:
+          TESTINGPLATFORM_TELEMETRY_OPTOUT: 'true'
+        run: dotnet run --project tests\ReHatsuonTool.Tests\ReHatsuonTool.Tests.csproj -c Release
 
       - name: Publish (Lite - depends on .NET runtime)
         if: steps.check-release.outputs.skip != 'true'
