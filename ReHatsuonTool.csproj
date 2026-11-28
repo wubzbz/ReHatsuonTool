@@ -25,6 +25,11 @@
     <PackageReference Include="pythonnet" Version="3.0.5" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The test project lives inside this folder; keep its sources out of the app build. -->
+    <Compile Remove="tests\**" />
+  </ItemGroup>
+
   <Target Name="CopyPythonEmbedded" AfterTargets="Publish">
 	<ItemGroup>
 		<PythonFiles Include="$(MSBuildProjectDirectory)\python\**\*" />
