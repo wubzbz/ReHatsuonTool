@@ -66,7 +66,7 @@ public class MainViewModel : BaseViewModel
         Config = AppConfig.Load();
         SetupViewModel = new SetupViewModel(Config);
         AddLinesViewModel = new AddLinesViewModel(Config);
-        SaveViewModel = new SaveViewModel(Config, AddLinesViewModel);
+        SaveViewModel = new SaveViewModel(Config, AddLinesViewModel, _cts.Token);
 
         var ver = Assembly.GetExecutingAssembly().GetName().Version!;
         _versionText = $"v{ver.ToString(3)}";

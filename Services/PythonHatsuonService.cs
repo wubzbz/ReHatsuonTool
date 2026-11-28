@@ -45,6 +45,9 @@ public static class PythonHatsuonService
 
     public static bool IsAvailable => File.Exists(PythonDll);
 
+    /// <summary>True once a diagnostic succeeded, i.e. further <see cref="Diagnose"/> calls are cheap.</summary>
+    public static bool IsReady => _okDiagnostic != null;
+
     /// <summary>
     /// Reports the state of the whole chain: the runtime, the Python.NET bridge and a real
     /// conversion through yukkurimandarin. A healthy result is cached, because the check loads

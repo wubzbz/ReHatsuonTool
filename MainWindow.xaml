@@ -560,8 +560,8 @@
                                  <Button Margin="0,12,0,0"
                                          Command="{Binding AppendToYmmpCommand}"
                                          Style="{StaticResource WhiteButton}"
-                                         Content="{x:Static loc:Texts.SaveAppendButton}"
-                                         IsEnabled="{Binding CanSave}"
+                                         Content="{Binding AppendButtonText}"
+                                         IsEnabled="{Binding CanAppend}"
                                          Padding="12,6"
                                         HorizontalAlignment="Left" />
 

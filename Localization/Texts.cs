@@ -45,6 +45,7 @@ public static class Texts
     public const string SaveExportDesc2 = " 条台词为 CSV 台本文件。编码格式为 UTF-8 BOM。";
     public const string SaveExportedTo = "已保存到 ";
     public const string SaveAppendButton = "追加到 ymmp";
+    public const string SaveAppendButtonInitializing = "初始化，请稍后…";
     public const string SaveKeepLines = "在追加后保留台词";
     public const string SaveBackupBeforeAppend = "追加前备份原项目（生成 .ymmp.bak）";
     public const string SaveYmmpPathLabel = "项目路径:";
@@ -120,6 +121,7 @@ public static class Texts
     public const string PythonMandarinError = "Python.NET {0} 已就绪，但 yukkurimandarin 不可用: {1}";
     public const string PythonMandarinImportFailed = "yukkurimandarin 加载失败: {0}";
     public const string PythonConvertFailed = "第 {0} 行发音转换失败: {1}";
+    public const string PythonInitializing = "正在初始化转换引擎…";
 
     // Update checking
     public const string UpdateAvailable = "✨点击更新 ← {0}";

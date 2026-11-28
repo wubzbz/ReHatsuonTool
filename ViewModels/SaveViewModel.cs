@@ -4,7 +4,9 @@ using ReHatsuonTool.Models;
 using ReHatsuonTool.Services;
 using System.IO;
 using System.Text;
+using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace ReHatsuonTool.ViewModels;
 
@@ -21,12 +23,15 @@ public class SaveViewModel : BaseViewModel
     private string _pythonStatus = string.Empty;
     private bool _hasExportPath;
     private bool _keepLinesAfterAppend;
+    private bool _isPythonInitializing;
+    private readonly CancellationToken _shutdownToken;
     private int _validLineCount;
 
-    public SaveViewModel(AppConfig config, AddLinesViewModel addLinesVm)
+    public SaveViewModel(AppConfig config, AddLinesViewModel addLinesVm, CancellationToken shutdownToken)
     {
         _config = config;
         _addLinesVm = addLinesVm;
+        _shutdownToken = shutdownToken;
         ExportCsvCommand = new RelayCommand(ExportCsv);
         AppendToYmmpCommand = new RelayCommand(AppendToYmmp);
     }
@@ -78,13 +83,41 @@ public class SaveViewModel : BaseViewModel
     }
 
     public bool CanSave => _validLineCount > 0;
-    public int ValidLineCount { get => _validLineCount; set { SetProperty(ref _validLineCount, value); OnPropertyChanged(nameof(CanSave)); } }
+    public int ValidLineCount
+    {
+        get => _validLineCount;
+        set
+        {
+            SetProperty(ref _validLineCount, value);
+            OnPropertyChanged(nameof(CanSave));
+            OnPropertyChanged(nameof(CanAppend));
+        }
+    }
+
+    /// <summary>True while the conversion engine is being initialized in the background.</summary>
+    public bool IsPythonInitializing
+    {
+        get => _isPythonInitializing;
+        private set
+        {
+            if (SetProperty(ref _isPythonInitializing, value))
+            {
+                OnPropertyChanged(nameof(CanAppend));
+                OnPropertyChanged(nameof(AppendButtonText));
+            }
+        }
+    }
+
+    public bool CanAppend => CanSave && !IsPythonInitializing;
+
+    public string AppendButtonText =>
+        IsPythonInitializing ? Texts.SaveAppendButtonInitializing : Texts.SaveAppendButton;
 
     public void Load()
     {
-        // Report the state of the Python bridge on its own line: append results keep
-        // AppendStatus, so a diagnostic can never hide a success or a failure message.
-        PythonStatus = PythonHatsuonService.Diagnose();
+        // Never block the page transition on Python startup: queue the warm-up so the page can
+        // render first; CanAppend stays false and the button explains the wait meanwhile.
+        StartPythonDiagnose();
 
         ValidLineCount = _addLinesVm.ValidLines.Count();
 
@@ -103,6 +136,64 @@ public class SaveViewModel : BaseViewModel
             YmmpTimeline = "?";
             YmmpExistingCount = "?";
             YmmpStartTime = "?";
+        }
+    }
+
+    /// <summary>
+    /// Warms the conversion engine up after the page has been rendered. The work stays on the UI
+    /// thread (pythonnet expects initialization and shutdown on the same thread) but runs once the
+    /// fade-in is over, so entering the page is never blocked by the ~0.5 s Python start-up.
+    /// </summary>
+    private void StartPythonDiagnose()
+    {
+        if (IsPythonInitializing) return;
+
+        // No runtime, or a successful diagnostic already cached: nothing heavy to do.
+        if (!PythonHatsuonService.IsAvailable || PythonHatsuonService.IsReady)
+        {
+            PythonStatus = PythonHatsuonService.Diagnose();
+            return;
+        }
+
+        IsPythonInitializing = true;
+        PythonStatus = Texts.PythonInitializing;
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null)
+        {
+            ApplyDiagnose();
+            return;
+        }
+
+        // 250 ms covers the 150 ms page fade, so the hint is visible while the engine starts.
+        var timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(250)
+        };
+        timer.Tick += (sender, _) =>
+        {
+            ((DispatcherTimer)sender!).Stop();
+            ApplyDiagnose();
+        };
+        timer.Start();
+    }
+
+    private void ApplyDiagnose()
+    {
+        if (_shutdownToken.IsCancellationRequested)
+            return;
+
+        try
+        {
+            PythonStatus = PythonHatsuonService.Diagnose();
+        }
+        catch (Exception ex)
+        {
+            PythonStatus = string.Format(Texts.PythonNetError, ex.Message);
+        }
+        finally
+        {
+            IsPythonInitializing = false;
         }
     }
 
@@ -140,6 +231,8 @@ public class SaveViewModel : BaseViewModel
 
     private void AppendToYmmp()
     {
+        if (IsPythonInitializing) return;
+
         var path = _config.YmmpFilePath;
         var timeline = _addLinesVm.SelectedTimelineName ?? "";
 
