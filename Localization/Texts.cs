@@ -69,7 +69,6 @@ public static class Texts
     // CSV import report
     public const string CsvImportTitle = "导入 CSV";
     public const string CsvImportFailed = "CSV 导入失败: {0}";
-    public const string CsvImportPartial = "已导入 {0} 条，跳过 {1} 条。\n找不到这些角色: {2}\n\n请确认 CSV 中的角色名与 YMM4 的角色设置一致。";
     public const string CsvImportEmpty = "没有从 CSV 读到可用的台词。\n\n格式应为「角色名,台词」，一行一条；角色名需与 YMM4 的角色设置一致。";
     public const string CsvImportSummary = "已导入 {0} 条，跳过 {1} 条。";
     public const string CsvImportSkippedDetail = "\n其中空台词或格式不符 {0} 条，角色不存在 {1} 条。";

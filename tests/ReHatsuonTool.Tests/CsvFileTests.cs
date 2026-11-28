@@ -41,6 +41,37 @@ public sealed class CsvFileTests
     }
 
     [Fact]
+    public void KeepsCommasInLegacyUnquotedSerifs()
+    {
+        // Old versions wrote the serif without quoting, so a comma was simply split across fields.
+        var parsed = CsvFile.Parse("灵梦,你好,世界\n");
+
+        Assert.Equal("灵梦", parsed[0].Character);
+        Assert.Equal("你好,世界", parsed[0].Text);
+    }
+
+    [Fact]
+    public void TreatsQuotesInsideLegacyUnquotedFieldsAsText()
+    {
+        // An unbalanced quote used to swallow the rest of the file into one field.
+        var parsed = CsvFile.Parse("灵梦,她说\"再见\n魔理沙,身高6'2\"\n");
+
+        Assert.Equal(2, parsed.Count);
+        Assert.Equal("她说\"再见", parsed[0].Text);
+        Assert.Equal("魔理沙", parsed[1].Character);
+        Assert.Equal("身高6'2\"", parsed[1].Text);
+    }
+
+    [Fact]
+    public void ReportsSkippedRecords()
+    {
+        var parsed = CsvFile.Parse(",空角色\n只有一列\n\n灵梦,有效\n", out var skipped);
+
+        Assert.Single(parsed);
+        Assert.Equal(2, skipped);
+    }
+
+    [Fact]
     public void SkipsRecordsWithoutCharacterOrSecondField()
     {
         var parsed = CsvFile.Parse(",空角色\n只有一列\n\n灵梦,有效\n");

@@ -41,16 +41,27 @@ public static class CsvFile
         sb.Append('"');
     }
 
+    /// <summary>Parses the records of <paramref name="text"/>.</summary>
+    public static List<(string Character, string Text)> Parse(string text) => Parse(text, out _);
+
     /// <summary>
-    /// Parses the records of <paramref name="text"/>. Records without a character name or without
-    /// a second field are skipped; the serif is kept verbatim, including line breaks and spaces.
+    /// Parses the records of <paramref name="text"/>. Records without a character name or without a
+    /// second field are counted in <paramref name="skipped"/> and dropped; the serif is kept verbatim,
+    /// including line breaks and spaces.
     /// </summary>
-    public static List<(string Character, string Text)> Parse(string text)
+    /// <remarks>
+    /// A double quote only starts a quoted field at the beginning of a field, so quotes inside an
+    /// unquoted legacy value stay literal. Legacy files were written without quoting, so a serif
+    /// containing commas was split across fields; those extra fields are joined back with commas.
+    /// </remarks>
+    public static List<(string Character, string Text)> Parse(string text, out int skipped)
     {
+        skipped = 0;
         var rows = new List<(string, string)>();
         var fields = new List<string>();
         var field = new StringBuilder();
         var quoted = false;
+        var atFieldStart = true;
 
         for (var i = 0; i < text.Length; i++)
         {
@@ -78,23 +89,32 @@ public static class CsvFile
 
             switch (c)
             {
-                case '"':
+                case '"' when atFieldStart:
                     quoted = true;
+                    atFieldStart = false;
+                    break;
+                case '"':
+                    // A quote inside an unquoted (legacy) field is data, not a field delimiter.
+                    field.Append(c);
+                    atFieldStart = false;
                     break;
                 case ',':
                     fields.Add(field.ToString());
                     field.Clear();
+                    atFieldStart = true;
                     break;
                 case '\r':
                     break;
                 case '\n':
                     fields.Add(field.ToString());
                     field.Clear();
-                    AddRecord(rows, fields);
+                    AddRecord(rows, fields, ref skipped);
                     fields.Clear();
+                    atFieldStart = true;
                     break;
                 default:
                     field.Append(c);
+                    atFieldStart = false;
                     break;
             }
         }
@@ -102,20 +122,34 @@ public static class CsvFile
         if (field.Length > 0 || fields.Count > 0)
         {
             fields.Add(field.ToString());
-            AddRecord(rows, fields);
+            AddRecord(rows, fields, ref skipped);
         }
 
         return rows;
     }
 
-    private static void AddRecord(List<(string, string)> rows, List<string> fields)
+    private static void AddRecord(List<(string, string)> rows, List<string> fields, ref int skipped)
     {
-        if (fields.Count < 2) return;
+        // Blank lines (including the trailing one) are not data and are not reported as skipped.
+        if (fields.Count == 0 || fields.All(f => f.Trim().Length == 0))
+            return;
+
+        if (fields.Count < 2)
+        {
+            skipped++;
+            return;
+        }
 
         var character = fields[0].Trim();
-        if (character.Length == 0) return;
+        if (character.Length == 0)
+        {
+            skipped++;
+            return;
+        }
 
-        rows.Add((character, fields[1]));
+        // Extra fields can only come from an unquoted legacy record whose serif contained commas.
+        var text = fields.Count == 2 ? fields[1] : string.Join(',', fields.Skip(1));
+        rows.Add((character, text));
     }
 
     /// <summary>
