@@ -20,7 +20,6 @@ public static class Texts
     public const string Ymm4StepTitle = "1. 选择 YMM4 安装目录";
     public const string Ymm4StepExeLabel = "EXE: ";
     public const string Ymm4StepHint = "path/to/YukkuriMovieMaker/";
-    public const string Ymm4StepWarning = "请选择YMM4所在的目录 (含有 YukkuriMovieMaker.exe)";
     public const string YmmpStepTitle = "2. 选择 ymmp 项目";
     public const string YmmpStepHint = "YourProject.ymmp";
     public const string YmmpStepWarning = "请选择有效的 ymmp 项目（Timelines 非空，且每条时间线包含 Items）";

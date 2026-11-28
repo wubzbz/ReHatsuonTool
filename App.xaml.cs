@@ -1,5 +1,7 @@
 using ReHatsuonTool.Localization;
 using ReHatsuonTool.ViewModels;
+using System.Diagnostics;
+using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
@@ -44,19 +46,57 @@ public partial class App : Application
         return createdNew;
     }
 
+    private static bool _showingErrorDialog;
+
     private static void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        MessageBox.Show(string.Format(Texts.UnexpectedError, e.Exception.Message),
-            Texts.WindowTitle, MessageBoxButton.OK, MessageBoxImage.Error);
+        LogError(e.Exception);
+
+        // With no window the app failed during startup: keeping it alive would leave a windowless
+        // process holding the single-instance mutex. Let it terminate so OnExit runs.
+        if (Application.Current?.MainWindow == null || _showingErrorDialog)
+        {
+            e.Handled = false;
+            return;
+        }
+
+        _showingErrorDialog = true;
+        try
+        {
+            MessageBox.Show(string.Format(Texts.UnexpectedError, e.Exception.Message),
+                Texts.WindowTitle, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            _showingErrorDialog = false;
+        }
+
         e.Handled = true;
     }
 
     private static void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
     {
+        // The process is terminating and may have no usable UI: log instead of blocking on a dialog.
         if (e.ExceptionObject is Exception ex)
+            LogError(ex);
+    }
+
+    private static void LogError(Exception ex)
+    {
+        Debug.WriteLine($"[Unhandled] {ex}");
+        try
         {
-            MessageBox.Show(string.Format(Texts.UnexpectedError, ex.Message),
-                Texts.WindowTitle, MessageBoxButton.OK, MessageBoxImage.Error);
+            var directory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Re-Hatsuon-Tool");
+            Directory.CreateDirectory(directory);
+            File.AppendAllText(
+                Path.Combine(directory, "error.log"),
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {ex}{Environment.NewLine}");
+        }
+        catch
+        {
+            // Logging must never fail the handler.
         }
     }
 

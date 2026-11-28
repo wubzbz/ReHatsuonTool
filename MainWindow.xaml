@@ -294,8 +294,8 @@
                                         Padding="10,6" CornerRadius="4"
                                         Background="#FFF3F0"
                                         Visibility="{Binding IsYmm4Valid, Converter={StaticResource InverseBoolConverter}}">
-                                    <TextBlock Text="{x:Static loc:Texts.Ymm4StepWarning}"
-                                               Foreground="#CC3300" FontSize="12" />
+                                    <TextBlock Text="{Binding Ymm4Error}"
+                                               Foreground="#CC3300" FontSize="12" TextWrapping="Wrap" />
                                 </Border>
                             </StackPanel>
                         </materialDesign:Card>
