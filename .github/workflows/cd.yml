@@ -68,13 +68,20 @@ jobs:
           # Judge by the release, not by the tag: a tag left behind by a deleted or failed
           # release must not block publishing this version forever.
           $null = gh release view $tag --json tagName 2>$null
-          if ($LASTEXITCODE -eq 0) {
+          $releaseExists = $LASTEXITCODE -eq 0
+
+          # A missing release makes gh exit 1; clear it so the runner's trailing
+          # "exit $LASTEXITCODE" check does not fail this step.
+          $LASTEXITCODE = 0
+
+          if ($releaseExists) {
             Write-Host "Release $tag already exists — skipping build."
             echo "skip=true" >> $env:GITHUB_OUTPUT
           }
           else {
             echo "skip=false" >> $env:GITHUB_OUTPUT
           }
+          exit 0
 
       - name: Download Python 3.13 embedded
         if: steps.check-release.outputs.skip != 'true'
