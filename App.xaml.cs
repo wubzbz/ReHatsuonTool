@@ -42,8 +42,36 @@ public partial class App : Application
     /// <summary>Prevents two instances from writing the same project / config at the same time.</summary>
     private bool AcquireSingleInstance()
     {
-        _singleInstanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
-        return createdNew;
+        var mutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out var createdNew);
+        if (createdNew)
+        {
+            _singleInstanceMutex = mutex;
+            return true;
+        }
+
+        // The previous instance may still be releasing the lock while it finalizes Python. Wait
+        // briefly instead of rejecting a relaunch for a window the user has just closed.
+        try
+        {
+            if (mutex.WaitOne(TimeSpan.FromSeconds(2)))
+            {
+                _singleInstanceMutex = mutex;
+                return true;
+            }
+        }
+        catch (AbandonedMutexException)
+        {
+            // The previous process died while holding it; ownership is granted to us.
+            _singleInstanceMutex = mutex;
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Fall through to the normal "already running" path.
+        }
+
+        mutex.Dispose();
+        return false;
     }
 
     private static bool _showingErrorDialog;
@@ -107,19 +135,26 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // Release the single-instance lock first: Python shutdown can take a moment, and a relaunch
+        // right after closing the window must not be rejected as "already running".
+        ReleaseSingleInstance();
+
         if (MainWindow?.DataContext is MainViewModel vm)
             vm.CancelAsyncTasks();
 
         try { PythonEngine.Shutdown(); }
         catch { }
 
-        try
-        {
-            _singleInstanceMutex?.ReleaseMutex();
-            _singleInstanceMutex?.Dispose();
-        }
-        catch { }
-
         base.OnExit(e);
+    }
+
+    private void ReleaseSingleInstance()
+    {
+        var mutex = _singleInstanceMutex;
+        _singleInstanceMutex = null;
+        if (mutex == null) return;
+
+        try { mutex.ReleaseMutex(); } catch { }
+        try { mutex.Dispose(); } catch { }
     }
 }
