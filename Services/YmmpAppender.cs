@@ -14,7 +14,8 @@ public static class YmmpAppender
         string ymmpPath,
         string targetTimelineName,
         string? globalCharacterSettingsPath,
-        IEnumerable<(string CharacterName, string Serif, string Hatsuon)> lines)
+        IEnumerable<(string CharacterName, string Serif, string Hatsuon)> lines,
+        bool createBackup)
     {
         if (!File.Exists(ymmpPath))
             return new AppendResult(false, Texts.YmmpAppendFileNotFound, 0);
@@ -25,7 +26,18 @@ public static class YmmpAppender
 
         try
         {
-            var json = File.ReadAllText(ymmpPath);
+            string json;
+            try
+            {
+                json = File.ReadAllText(ymmpPath);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The usual cause is a project that is still open in YukkuriMovieMaker.
+                return new AppendResult(false,
+                    string.Format(Texts.YmmpAppendFileAccessFailed, ex.Message), 0);
+            }
+
             var root = JsonNode.Parse(json);
             if (root == null) return new AppendResult(false, Texts.YmmpAppendJsonParseFailed, 0);
 
@@ -105,7 +117,39 @@ public static class YmmpAppender
                 Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(
                     System.Text.Unicode.UnicodeRanges.All)
             };
-            File.WriteAllText(ymmpPath, root.ToJsonString(options));
+
+            // Write to a sibling file first, then swap it in: a failed or interrupted write must
+            // never leave the user's project truncated. The previous version is kept as
+            // <project>.ymmp.bak only when the user asked for it.
+            var directory = Path.GetDirectoryName(Path.GetFullPath(ymmpPath))!;
+            var tempPath = Path.Combine(directory,
+                Path.GetFileName(ymmpPath) + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp");
+            try
+            {
+                File.WriteAllText(tempPath, root.ToJsonString(options));
+
+                if (createBackup)
+                {
+                    try
+                    {
+                        File.Copy(ymmpPath, ymmpPath + ".bak", overwrite: true);
+                    }
+                    catch (Exception ex)
+                    {
+                        TryDelete(tempPath);
+                        return new AppendResult(false,
+                            string.Format(Texts.YmmpAppendBackupFailed, ex.Message), 0);
+                    }
+                }
+
+                ReplaceFile(tempPath, ymmpPath);
+            }
+            catch (Exception ex)
+            {
+                TryDelete(tempPath);
+                return new AppendResult(false,
+                    string.Format(Texts.YmmpAppendFileAccessFailed, ex.Message), 0);
+            }
 
             return new AppendResult(true, null, validLines.Count);
         }
@@ -310,5 +354,35 @@ public static class YmmpAppender
         }
         timeline["Length"] = Math.Max(maxFrame, 1);
         timeline["MaxLayer"] = maxLayer;
+    }
+
+    /// <summary>
+    /// Replaces <paramref name="targetPath"/> with <paramref name="tempPath"/>. Falls back to a
+    /// plain move on file systems that do not support an atomic replace.
+    /// </summary>
+    private static void ReplaceFile(string tempPath, string targetPath)
+    {
+        try
+        {
+            File.Replace(tempPath, targetPath, destinationBackupFileName: null,
+                ignoreMetadataErrors: true);
+        }
+        catch (NotSupportedException)
+        {
+            File.Move(tempPath, targetPath, overwrite: true);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+                File.Delete(path);
+        }
+        catch
+        {
+            // Best effort: a leftover temp file must not mask the original error.
+        }
     }
 }

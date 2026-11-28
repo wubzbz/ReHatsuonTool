@@ -46,6 +46,19 @@ public class SaveViewModel : BaseViewModel
         get => _keepLinesAfterAppend;
         set => SetProperty(ref _keepLinesAfterAppend, value);
     }
+
+    /// <summary>Persisted setting: keep a .bak copy of the project before appending.</summary>
+    public bool BackupBeforeAppend
+    {
+        get => _config.BackupBeforeAppend;
+        set
+        {
+            if (_config.BackupBeforeAppend == value) return;
+            _config.BackupBeforeAppend = value;
+            _config.Save();
+            OnPropertyChanged();
+        }
+    }
     public string YmmpPath { get => _ymmpPath; set => SetProperty(ref _ymmpPath, value); }
     public string YmmpTimeline { get => _ymmpTimeline; set => SetProperty(ref _ymmpTimeline, value); }
     public string YmmpExistingCount { get => _ymmpExistingCount; set => SetProperty(ref _ymmpExistingCount, value); }
@@ -162,11 +175,13 @@ public class SaveViewModel : BaseViewModel
         ));
 
         var result = YmmpAppender.Append(path, timeline,
-            _config.CharacterSettingsPath, lines);
+            _config.CharacterSettingsPath, lines, _config.BackupBeforeAppend);
         if (result.Success)
         {
             var now = DateTime.Now.ToString("HH:mm:ss");
-            AppendStatus = string.Format(Texts.SaveAppendSuccess, now, result.AppendedCount, timeline);
+            AppendStatus = string.Format(
+                _config.BackupBeforeAppend ? Texts.SaveAppendSuccessBackedUp : Texts.SaveAppendSuccess,
+                now, result.AppendedCount, timeline);
 
             if (!_keepLinesAfterAppend)
             {

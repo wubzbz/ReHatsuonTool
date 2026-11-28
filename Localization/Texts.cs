@@ -46,6 +46,7 @@ public static class Texts
     public const string SaveExportedTo = "已保存到 ";
     public const string SaveAppendButton = "追加到 ymmp";
     public const string SaveKeepLines = "在追加后保留台词";
+    public const string SaveBackupBeforeAppend = "追加前备份原项目（生成 .ymmp.bak）";
     public const string SaveYmmpPathLabel = "项目路径:";
     public const string SaveYmmpTimelineLabel = " 时 间 线:";
     public const string SaveYmmpItemCountLabel = "已有物件:";
@@ -53,6 +54,7 @@ public static class Texts
     public const string SaveYmmpNotSet = "（未设置）";
     public const string SaveYmmpValidationFailed = "验证失败";
     public const string SaveAppendSuccess = "已在 {0} 追加 {1} 个语音物件到时间线 \"{2}\"";
+    public const string SaveAppendSuccessBackedUp = "已在 {0} 追加 {1} 个语音物件到时间线 \"{2}\"（上一版已备份为 .bak）";
     public const string SaveYmmpNotFound = "ymmp 文件不存在";
     public const string SavePythonUnavailable = "Python 不可用。请检查 python 文件夹位置。";
     public const string SaveConversionFailed = "发音转换失败，未写入项目: {0}";
@@ -69,12 +71,14 @@ public static class Texts
     public const string SaveMessageBoxErrorTitle = "Error";
 
     // Ymmp appender error messages
-    public const string YmmpAppendFileNotFound = "ymmp file not found";
-    public const string YmmpAppendNoValidLines = "no valid lines";
-    public const string YmmpAppendJsonParseFailed = "JSON parse failed";
-    public const string YmmpAppendNoTimelinesFound = "no Timelines found";
-    public const string YmmpAppendTimelineNotFound = "timeline not found: \"{0}\"";
-    public const string YmmpAppendCharacterMissing = "character not found: {0}";
+    public const string YmmpAppendFileNotFound = "项目文件不存在";
+    public const string YmmpAppendNoValidLines = "没有可追加的台词";
+    public const string YmmpAppendJsonParseFailed = "项目文件不是有效的 JSON";
+    public const string YmmpAppendNoTimelinesFound = "项目中没有 Timelines";
+    public const string YmmpAppendTimelineNotFound = "找不到时间线 \"{0}\"";
+    public const string YmmpAppendCharacterMissing = "项目中找不到角色: {0}";
+    public const string YmmpAppendFileAccessFailed = "无法读写项目文件（请确认 YMM4 没有打开它）: {0}";
+    public const string YmmpAppendBackupFailed = "备份原项目失败，未写入项目（可关闭备份后重试）: {0}";
 
     // Ymm4 detection
     public const string DetectDirEmpty = "请输入 YMM4 安装目录";

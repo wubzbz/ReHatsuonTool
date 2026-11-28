@@ -10,6 +10,9 @@ public class AppConfig
     public string? DetectedVersion { get; set; }
     public string? CharacterSettingsPath { get; set; }
 
+    /// <summary>Keep a .bak copy of the project before appending voice items (off by default).</summary>
+    public bool BackupBeforeAppend { get; set; }
+
     // Update checking
     public string? LatestVersion { get; set; }
     public DateTime? LastUpdateCheck { get; set; }

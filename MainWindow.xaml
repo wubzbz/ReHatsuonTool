@@ -571,6 +571,12 @@
                                           FontSize="12"
                                           Foreground="{DynamicResource MaterialDesignBody}" />
 
+                                <CheckBox Margin="0,8,0,0"
+                                          IsChecked="{Binding BackupBeforeAppend}"
+                                          Content="{x:Static loc:Texts.SaveBackupBeforeAppend}"
+                                          FontSize="12"
+                                          Foreground="{DynamicResource MaterialDesignBody}" />
+
                                 <TextBlock Margin="0,8,0,0"
                                            FontSize="11"
                                            Foreground="{DynamicResource MaterialDesignBody}"
