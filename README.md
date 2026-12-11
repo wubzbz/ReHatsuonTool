@@ -70,6 +70,8 @@
 
 ## 开发构建
 
+> 以下内容是为开发者准备的。
+
 ### 1. 准备 Python 运行时和依赖包
 
 `python/` 目录不纳入版本库（见 `.gitignore`），需要本地准备。前往 [Python 官方网站](https://www.python.org/downloads/windows/) 下载 **Python 3.13 嵌入版**（Windows x86-64 embeddable zip file），解压到仓库根目录下的 `python/`（与 `ReHatsuonTool.csproj` 同级），然后在 PowerShell 中执行：
@@ -112,7 +114,9 @@ dotnet run --project tests\ReHatsuonTool.Tests\ReHatsuonTool.Tests.csproj -c Deb
 > [!NOTE]
 > 测试工程基于 xUnit.net v3 + Microsoft.Testing.Platform，本身就是一个可执行程序，用 `dotnet run` 直接运行。这里刻意不用 `dotnet test`：在部分受限环境中它需要回连 MSBuild 的命名管道（或打开父进程句柄），会被系统拒绝而无法执行测试。
 
-<center><a href="https://github.com/wubzbz/yukkuri-mandarin"><img src="./Images/badge.png" alt="badge" width="200"/></a></center>
+<div align = "center">
+	<a href="https://github.com/wubzbz/yukkuri-mandarin"><img src="./Images/badge.png" alt="badge" width="200"/></a>
+</div>
 
 ## 许可证
 
