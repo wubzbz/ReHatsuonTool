@@ -133,6 +133,18 @@ public partial class App : Application
         e.SetObserved();
     }
 
+    /// <summary>
+    /// True while Windows is logging off / shutting down. The unsaved-lines prompt must not
+    /// block a system shutdown with a modal dialog, so the window skips it then.
+    /// </summary>
+    public static bool IsSessionEnding { get; private set; }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        IsSessionEnding = true;
+        base.OnSessionEnding(e);
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
         // Release the single-instance lock first: Python shutdown can take a moment, and a relaunch

@@ -45,6 +45,12 @@ public class AddLinesViewModel : BaseViewModel
     public IEnumerable<LineViewModel> ValidLines =>
         Lines.Where(l => !string.IsNullOrWhiteSpace(l.Text) && l.Character != null);
 
+    /// <summary>
+    /// True when the table still holds typed text, i.e. closing the window would drop work the
+    /// user has not written to a CSV or the project yet. The trailing blank row never counts.
+    /// </summary>
+    public bool HasUnsavedLines => Lines.Any(l => !string.IsNullOrWhiteSpace(l.Text));
+
     public List<CharacterInfo> AllCharacters => _allCharacters;
 
     public void Load()
