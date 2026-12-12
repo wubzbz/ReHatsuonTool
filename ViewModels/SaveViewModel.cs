@@ -67,6 +67,19 @@ public class SaveViewModel : BaseViewModel
             OnPropertyChanged();
         }
     }
+
+    /// <summary>Persisted setting: keep the AquesTalk accent marks (音声记号) in the hatsuon.</summary>
+    public bool IncludeAccentMarks
+    {
+        get => _config.IncludeAccentMarks;
+        set
+        {
+            if (_config.IncludeAccentMarks == value) return;
+            _config.IncludeAccentMarks = value;
+            _config.Save();
+            OnPropertyChanged();
+        }
+    }
     public string YmmpPath { get => _ymmpPath; set => SetProperty(ref _ymmpPath, value); }
     public string YmmpTimeline { get => _ymmpTimeline; set => SetProperty(ref _ymmpTimeline, value); }
     public string YmmpExistingCount { get => _ymmpExistingCount; set => SetProperty(ref _ymmpExistingCount, value); }
@@ -287,7 +300,7 @@ public class SaveViewModel : BaseViewModel
         var validList = _addLinesVm.ValidLines.ToList();
         var serifItems = validList
             .Select((l, i) => (Index: i, Serif: l.Text)).ToList();
-        var conversion = PythonHatsuonService.Convert(serifItems);
+        var conversion = PythonHatsuonService.Convert(serifItems, _config.IncludeAccentMarks);
 
         if (!conversion.Success)
         {

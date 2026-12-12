@@ -108,6 +108,7 @@ dotnet publish ReHatsuonTool.csproj -c Release -r win-x64 --self-contained false
 - 分支：`dev/vX.Y.Z` 做阶段开发，`fix/<topic>` 之类做修复；合并进 `master` 触发 CD。
 - 提交信息用 Conventional Commits：`feat:` / `fix:` / `chore:` / `docs:` / `ci:` / `tests:` / `build:`，描述可用中文（仓库现状中英都有）。改版本号单独一条 `chore: bump version to x.y.z`。
 - CD 会跑测试、打完整版与轻量版两个 zip，并检查包内有 `python\python313.dll`、`yukkurimandarin`，以及一次真实转换探测。改动 Python 相关逻辑时要保证这个探测仍能通过。
+- `yukkuri-mandarin` **刻意不锁版本**：README 的安装命令与 CD 都是 `pip install "yukkuri-mandarin[jieba]"`（不带版本号、不用缓存），保证每次构建和发版都用上游最新版，及时拿到音声记号规则与发音数据的修复。代价是上游破坏性更新可能让构建失败，所以 CD 发版前会用打包的 Python 真实转换一次兜底；不要给这个包加版本上限或固定版本。
 - `python/`、`bin/`、`obj/`、`publish*/`、`packages/`、`.vs/`、`*.user` 均不入库。
 
 ## 文档与待办

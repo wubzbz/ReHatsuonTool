@@ -46,6 +46,8 @@ public static class Texts
     public const string SaveAppendButtonInitializing = "初始化，请稍后…";
     public const string SaveKeepLines = "在追加后保留台词";
     public const string SaveBackupBeforeAppend = "追加前备份原项目（生成 .ymmp.bak）";
+    public const string SaveIncludeAccentMarks = "包含音声记号";
+    public const string SaveIncludeAccentMarksHint = "勾选时按普通话声调标注高低音（音声记号）；取消后只输出假名，发音会更接近棒读。";
     public const string SaveYmmpPathLabel = "项目路径:";
     public const string SaveYmmpTimelineLabel = " 时 间 线:";
     public const string SaveYmmpItemCountLabel = "已有物件:";

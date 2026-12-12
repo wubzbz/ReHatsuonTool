@@ -576,6 +576,13 @@
                                           FontSize="12"
                                           Foreground="{DynamicResource MaterialDesignBody}" />
 
+                                <CheckBox Margin="0,8,0,0"
+                                          IsChecked="{Binding IncludeAccentMarks}"
+                                          Content="{x:Static loc:Texts.SaveIncludeAccentMarks}"
+                                          ToolTip="{x:Static loc:Texts.SaveIncludeAccentMarksHint}"
+                                          FontSize="12"
+                                          Foreground="{DynamicResource MaterialDesignBody}" />
+
                                 <TextBlock Margin="0,8,0,0"
                                            FontSize="11"
                                            Foreground="{DynamicResource MaterialDesignBody}"
