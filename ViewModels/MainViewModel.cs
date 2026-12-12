@@ -185,6 +185,9 @@ public class MainViewModel : BaseViewModel
     // and keeping it unreachable avoids a few edge cases.
     public bool CanNavigateToSave => SetupViewModel.IsSetupComplete && AddLinesViewModel.HasValidLines;
 
+    /// <summary>True when the window can be closed without silently discarding typed lines.</summary>
+    public bool HasUnsavedLines => AddLinesViewModel.HasUnsavedLines;
+
     public void Navigate(PageType page)
     {
         CurrentPage = page;

@@ -13,6 +13,12 @@ public class AppConfig
     /// <summary>Keep a .bak copy of the project before appending voice items (off by default).</summary>
     public bool BackupBeforeAppend { get; set; }
 
+    /// <summary>
+    /// Keep AquesTalk accent marks (音声记号) in the generated hatsuon. On by default, so config
+    /// files written by older versions — which never stored the key — keep the previous output.
+    /// </summary>
+    public bool IncludeAccentMarks { get; set; } = true;
+
     // Update checking
     public string? LatestVersion { get; set; }
     public DateTime? LastUpdateCheck { get; set; }

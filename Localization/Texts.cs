@@ -46,6 +46,8 @@ public static class Texts
     public const string SaveAppendButtonInitializing = "初始化，请稍后…";
     public const string SaveKeepLines = "在追加后保留台词";
     public const string SaveBackupBeforeAppend = "追加前备份原项目（生成 .ymmp.bak）";
+    public const string SaveIncludeAccentMarks = "包含音声记号";
+    public const string SaveIncludeAccentMarksHint = "勾选时按普通话声调标注高低音（音声记号）；取消后只输出假名，发音会更接近棒读。";
     public const string SaveYmmpPathLabel = "项目路径:";
     public const string SaveYmmpTimelineLabel = " 时 间 线:";
     public const string SaveYmmpItemCountLabel = "已有物件:";
@@ -79,6 +81,8 @@ public static class Texts
 
     // Application lifecycle
     public const string AlreadyRunning = "Re-Hatsuon Tool 已在运行，请在任务栏切回已打开的窗口。";
+    public const string ExitUnsavedLinesTitle = "退出确认";
+    public const string ExitUnsavedLinesMessage = "编辑器仍有台词，是否丢弃并退出？";
     public const string UnexpectedError = "发生未预期的错误：\n{0}\n\n可以继续操作，但建议保存工作后重启本工具。";
 
     // Ymmp appender error messages

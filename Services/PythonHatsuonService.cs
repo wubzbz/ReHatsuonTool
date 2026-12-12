@@ -137,7 +137,9 @@ public static class PythonHatsuonService
         _initialized = true;
     }
 
-    public static ConversionResult Convert(IEnumerable<(int Index, string Serif)> items)
+    public static ConversionResult Convert(
+        IEnumerable<(int Index, string Serif)> items,
+        bool includeAccentMarks = true)
     {
         var inputList = items.ToList();
         var hatsuon = new Dictionary<int, string>();
@@ -160,11 +162,11 @@ public static class PythonHatsuonService
         {
             using (Py.GIL())
             {
-                dynamic convertFunc;
+                PyObject convertFunc;
                 try
                 {
-                    dynamic ym = Py.Import("yukkurimandarin");
-                    convertFunc = ym.text_convert;
+                    using PyObject ym = Py.Import("yukkurimandarin");
+                    convertFunc = ym.GetAttr("text_convert");
                 }
                 catch (Exception ex)
                 {
@@ -172,28 +174,41 @@ public static class PythonHatsuonService
                         string.Format(Texts.PythonMandarinImportFailed, ShortError(ex)));
                 }
 
-                foreach (var item in inputList)
+                // ToPython() yields a real Python bool; FromManagedObject() would wrap a
+                // System.Boolean proxy, which is always truthy and silently ignores the option.
+                using (convertFunc)
+                using (PyObject withoutAccent = (!includeAccentMarks).ToPython())
                 {
-                    try
-                    {
-                        var converted = convertFunc(item.Serif).ToString();
+                    // text_convert declares without_accent as keyword-only, which dynamic dispatch
+                    // cannot express, so the argument is marshalled through an explicit keyword
+                    // dict instead. includeAccentMarks is the save page option, i.e. the inverse.
+                    using var kwargs = new PyDict { ["without_accent"] = withoutAccent };
 
-                        // A CJK serif must produce kana; an empty result would silently create a
-                        // voice item without any pronunciation.
-                        if (string.IsNullOrWhiteSpace(converted) && ContainsCjk(item.Serif))
+                    foreach (var item in inputList)
+                    {
+                        try
                         {
-                            return ConversionResult.Failed(string.Format(
-                                Texts.PythonConvertEmpty, item.Index + 1, item.Serif));
-                        }
+                            var converted = convertFunc
+                                .Invoke(new PyObject[] { new PyString(item.Serif) }, kwargs)
+                                .ToString() ?? string.Empty;
 
-                        hatsuon[item.Index] = converted;
-                    }
-                    catch (Exception ex)
-                    {
-                        // A single failure aborts the batch: a line must never be written with
-                        // its serif as hatsuon just because the conversion threw.
-                        return ConversionResult.Failed(string.Format(
-                            Texts.PythonConvertFailed, item.Index + 1, ShortError(ex)));
+                            // A CJK serif must produce kana; an empty result would silently create a
+                            // voice item without any pronunciation.
+                            if (string.IsNullOrWhiteSpace(converted) && ContainsCjk(item.Serif))
+                            {
+                                return ConversionResult.Failed(string.Format(
+                                    Texts.PythonConvertEmpty, item.Index + 1, item.Serif));
+                            }
+
+                            hatsuon[item.Index] = converted;
+                        }
+                        catch (Exception ex)
+                        {
+                            // A single failure aborts the batch: a line must never be written with
+                            // its serif as hatsuon just because the conversion threw.
+                            return ConversionResult.Failed(string.Format(
+                                Texts.PythonConvertFailed, item.Index + 1, ShortError(ex)));
+                        }
                     }
                 }
             }
