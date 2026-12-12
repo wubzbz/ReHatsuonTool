@@ -82,7 +82,7 @@ public static class Texts
     // Application lifecycle
     public const string AlreadyRunning = "Re-Hatsuon Tool 已在运行，请在任务栏切回已打开的窗口。";
     public const string ExitUnsavedLinesTitle = "退出确认";
-    public const string ExitUnsavedLinesMessage = "有尚未保存的台词，是否丢弃并退出？";
+    public const string ExitUnsavedLinesMessage = "编辑器仍有台词，是否丢弃并退出？";
     public const string UnexpectedError = "发生未预期的错误：\n{0}\n\n可以继续操作，但建议保存工作后重启本工具。";
 
     // Ymmp appender error messages

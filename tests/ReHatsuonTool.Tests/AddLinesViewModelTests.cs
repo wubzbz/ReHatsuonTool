@@ -8,7 +8,7 @@ namespace ReHatsuonTool.Tests;
 /// The close prompt is driven by AddLinesViewModel.HasUnsavedLines, so these cases define when
 /// the user is asked before the window closes.
 /// </summary>
-public sealed class UnsavedLinesTests
+public sealed class AddLinesViewModelTests
 {
     private static AddLinesViewModel CreateTable()
     {
@@ -45,7 +45,7 @@ public sealed class UnsavedLinesTests
     }
 
     [Fact]
-    public void AutoAppendedTrailingRowDoesNotCountOnItsOwn()
+    public void TypingOnTheLastRowAppendsABlankRow()
     {
         var vm = CreateTable();
         vm.Lines[0].Text = "你好";

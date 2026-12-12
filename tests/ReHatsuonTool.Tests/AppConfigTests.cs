@@ -19,12 +19,14 @@ public sealed class AppConfigTests
     }
 
     [Fact]
-    public void TheAccentOptionRoundTripsThroughJson()
+    public void TheAccentOptionIsReadFromJson()
     {
         var off = JsonSerializer.Deserialize<AppConfig>("""{"IncludeAccentMarks":false}""");
         var on = JsonSerializer.Deserialize<AppConfig>("""{"IncludeAccentMarks":true}""");
 
-        Assert.False(off!.IncludeAccentMarks);
-        Assert.True(on!.IncludeAccentMarks);
+        Assert.NotNull(off);
+        Assert.NotNull(on);
+        Assert.False(off.IncludeAccentMarks);
+        Assert.True(on.IncludeAccentMarks);
     }
 }

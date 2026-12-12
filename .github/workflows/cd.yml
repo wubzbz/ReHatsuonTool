@@ -180,11 +180,12 @@ jobs:
             throw "发布包内的 yukkurimandarin 无法完成转换，请检查最新版本是否兼容"
           }
 
-          # The save page passes without_accent on every conversion, so the keyword must still
-          # exist in the shipped version; a rename upstream would break appending for users.
-          $plainProbe = & $python -W ignore -c "import yukkurimandarin as ym; r = ym.text_convert('\u6d4b\u8bd5', without_accent=True); print('OK' if r else 'EMPTY')"
+          # The save page passes without_accent on every conversion, so assert it is still accepted
+          # AND still effective: the accent-free output must differ from the accented one and carry
+          # no pitch mark. A version that silently ignores the keyword must fail the release.
+          $plainProbe = & $python -W ignore -c "import yukkurimandarin as ym; a = ym.text_convert('\u6d4b\u8bd5'); b = ym.text_convert('\u6d4b\u8bd5', without_accent=True); print('OK' if (a and b and a != b and chr(39) not in b) else 'BAD')"
           if ($LASTEXITCODE -ne 0 -or ($plainProbe -join '') -ne 'OK') {
-            throw "发布包内的 yukkurimandarin 不支持 without_accent 参数，无法生成不带音声记号的发音"
+            throw "发布包内的 yukkurimandarin 无法生成不带音声记号的发音（without_accent 失效）"
           }
           Write-Host "Conversion probe: OK"
 
