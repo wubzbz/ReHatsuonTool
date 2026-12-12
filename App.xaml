@@ -17,6 +17,44 @@
             <Style TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="Microsoft YaHei" />
             </Style>
+
+            <!--
+                Text whose explanation shows up on hover. The gray dashed underline is the only
+                affordance that a ToolTip exists, so hinted strings use this instead of a bare
+                TextBlock: it stays non-interactive and inherits FontSize/Foreground from its
+                parent.
+            -->
+            <Style x:Key="HintedText" TargetType="ContentControl">
+                <Setter Property="Focusable" Value="False" />
+                <!-- Left-aligned so the underline hugs the text instead of the whole content area. -->
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ContentControl">
+                            <Grid Background="Transparent">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock x:Name="HintText"
+                                           Grid.Row="0"
+                                           Text="{TemplateBinding Content}"
+                                           TextWrapping="Wrap" />
+                                <!-- Explicit width: a Stretch="Fill" shape would otherwise measure
+                                     at the full available width and stretch the whole label. -->
+                                <Line Grid.Row="1"
+                                      X1="0" Y1="0" X2="1" Y2="0"
+                                      Stretch="Fill"
+                                      Width="{Binding ActualWidth, ElementName=HintText}"
+                                      Stroke="Gray"
+                                      StrokeThickness="1"
+                                      StrokeDashArray="2 2"
+                                      Margin="0,1,0,0" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

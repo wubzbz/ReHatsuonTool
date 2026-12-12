@@ -578,10 +578,12 @@
 
                                 <CheckBox Margin="0,8,0,0"
                                           IsChecked="{Binding IncludeAccentMarks}"
-                                          Content="{x:Static loc:Texts.SaveIncludeAccentMarks}"
-                                          ToolTip="{x:Static loc:Texts.SaveIncludeAccentMarksHint}"
                                           FontSize="12"
-                                          Foreground="{DynamicResource MaterialDesignBody}" />
+                                          Foreground="{DynamicResource MaterialDesignBody}">
+                                    <ContentControl Style="{StaticResource HintedText}"
+                                                    Content="{x:Static loc:Texts.SaveIncludeAccentMarks}"
+                                                    ToolTip="{x:Static loc:Texts.SaveIncludeAccentMarksHint}" />
+                                </CheckBox>
 
                                 <TextBlock Margin="0,8,0,0"
                                            FontSize="11"

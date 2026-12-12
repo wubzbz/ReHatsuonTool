@@ -68,6 +68,7 @@ dotnet publish ReHatsuonTool.csproj -c Release -r win-x64 --self-contained false
 
 - 一律加到 `Localization/Texts.cs`，按现有分区与前缀（`Save*`、`Ymmp*`、`Csv*`、`Python*`、`Detect*` …），不要散落在代码或 XAML 里。
 - XAML 用 `{x:Static loc:Texts.Xxx}`；代码里用 `string.Format(Texts.Xxx, ...)`；只有纯符号或品牌名（如按钮 “...”、侧栏标题 “Re-Hatsuon Tool”）可以内联。
+- 带悬停提示的文本用应用级 `HintedText` 样式（灰色虚线下划线），让用户看得出可以悬停：`<ContentControl Style="{StaticResource HintedText}" Content="{x:Static loc:Texts.Xxx}" ToolTip="{x:Static loc:Texts.XxxHint}" />`。纯符号按钮（如 “❌”）不加这条下划线。
 - 弹框标题也来自 `Texts`；在 `MainWindow` 等窗口代码里用带 owner 的重载（`MessageBox.Show(this, ...)`）并给出默认按钮，在 ViewModel 里沿用现有的无 owner 写法。
 - 错误提示要能指导下一步，尽量把 `ex.Message` 填进 `Texts.*` 的 `{0}` 占位符。
 
