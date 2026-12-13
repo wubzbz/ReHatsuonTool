@@ -36,6 +36,17 @@ public sealed class YmmpAppenderTests : IDisposable
         throw new InvalidOperationException("timeline not found");
     }
 
+    private static JsonNode LastItem(string path)
+    {
+        var root = JsonNode.Parse(File.ReadAllText(path))!;
+        foreach (var timeline in root["Timelines"]!.AsArray())
+        {
+            if (timeline!["Name"]!.GetValue<string>() != Timeline) continue;
+            return timeline["Items"]!.AsArray()[^1]!;
+        }
+        throw new InvalidOperationException("timeline not found");
+    }
+
     private static string Sha256(string path) =>
         Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
 
@@ -225,5 +236,75 @@ public sealed class YmmpAppenderTests : IDisposable
 
         var head = File.ReadAllBytes(path)[..3];
         Assert.False(head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF);
+    }
+
+    [Fact]
+    public void UsesTheDurationModelForAquesTalkCharacters()
+    {
+        var path = WriteProject("estimated.ymmp", project =>
+            TestYmmps.AddAquesTalkCharacter(project, additionalTime: 0.15));
+
+        var result = YmmpAppender.Append(
+            path,
+            Timeline,
+            null,
+            new[] { (TestYmmps.AquesTalkCharacterName, "你好", "あ") },
+            createBackup: false);
+
+        Assert.True(result.Success, result.Error ?? "append failed");
+        var audio = VoiceDurationEstimator.Estimate("あ", "AquesTalk", "f1", 100);
+        Assert.NotNull(audio);
+        var expected = (int)Math.Ceiling((audio!.Value + 0.15) * 30 - 1e-9);
+
+        var item = LastItem(path);
+        Assert.Equal(expected, item["Length"]!.GetValue<int>());
+        Assert.Equal(0.15, item["AdditionalTime"]!.GetValue<double>(), 6);
+        Assert.NotEqual(30, item["Length"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void PlaybackRateShortensTheEstimatedLength()
+    {
+        var path = WriteProject("playback.ymmp", project =>
+            TestYmmps.AddAquesTalkCharacter(project, playbackRate: 200));
+
+        var result = YmmpAppender.Append(
+            path,
+            Timeline,
+            null,
+            new[] { (TestYmmps.AquesTalkCharacterName, "你好", "あ") },
+            createBackup: false);
+
+        Assert.True(result.Success, result.Error ?? "append failed");
+        var audio = VoiceDurationEstimator.Estimate("あ", "AquesTalk", "f1", 100)!.Value;
+        var expected = (int)Math.Ceiling((audio * 100.0 / 200.0 + 0.15) * 30 - 1e-9);
+
+        Assert.Equal(expected, LastItem(path)["Length"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void UnsupportedVoicesFallBackToOneSecond()
+    {
+        var path = WriteProject("unsupported.ymmp", project =>
+            project["Characters"]!.AsArray().Add(new JsonObject
+            {
+                ["Name"] = "VOICEVOX角色",
+                ["Layer"] = 0,
+                ["Voice"] = new JsonObject { ["API"] = "VOICEVOX", ["Arg"] = "x" },
+                ["AdditionalTime"] = 0.3,
+                ["PlaybackRate"] = 100.0,
+            }));
+
+        var result = YmmpAppender.Append(
+            path,
+            Timeline,
+            null,
+            new[] { ("VOICEVOX角色", "你好", "あ") },
+            createBackup: false);
+
+        Assert.True(result.Success, result.Error ?? "append failed");
+        var item = LastItem(path);
+        Assert.Equal(30, item["Length"]!.GetValue<int>());
+        Assert.Equal(0.3, item["AdditionalTime"]!.GetValue<double>(), 6);
     }
 }
