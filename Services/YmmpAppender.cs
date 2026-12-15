@@ -105,8 +105,9 @@ public static class YmmpAppender
                 return new AppendResult(false, Texts.YmmpAppendFpsMissing, 0);
             var framesPerSecond = fps.Value;
 
-            // Append after the item that ends last. YMM4 does not keep Items sorted by
-            // frame, so the last array element is not necessarily the last item in time.
+            // Append after the item that ends last. The Items array is not
+            // guaranteed to be sorted by frame, so the last array element is not
+            // necessarily the last item in time.
             int startFrame = 0;
             foreach (var item in items)
             {
@@ -116,15 +117,26 @@ public static class YmmpAppender
                     startFrame = frame + length;
             }
 
-            int frameDuration = framesPerSecond * 1; // 1 second default per item
+            // Fallback for voices the duration model does not cover: the previous
+            // one second default, so behaviour stays predictable.
+            int fallbackDuration = framesPerSecond;
             int currentFrame = startFrame;
 
             foreach (var line in validLines)
             {
                 var charConfig = charMap.GetValueOrDefault(line.CharacterName);
-                JsonObject newItem = CreateVoiceItem(line, charConfig, currentFrame, frameDuration);
+                var voice = ReadVoiceSettings(charConfig);
+                var audioSeconds = VoiceDurationEstimator.Estimate(
+                    line.Hatsuon, voice.Api, voice.VoiceId, voice.Speed);
+                int duration = audioSeconds is > 0
+                    ? LengthFromDuration(
+                        audioSeconds.Value, voice.PlaybackRate, voice.AdditionalTime, framesPerSecond)
+                    : fallbackDuration;
+
+                JsonObject newItem = CreateVoiceItem(
+                    line, charConfig, currentFrame, duration, voice.AdditionalTime);
                 items.Add(newItem);
-                currentFrame += frameDuration;
+                currentFrame += duration;
             }
 
             // Update timeline Length and MaxLayer
@@ -199,6 +211,65 @@ public static class YmmpAppender
         {
             return new AppendResult(false, ex.Message, 0);
         }
+    }
+
+    private sealed record VoiceSettings(
+        string? Api,
+        string? VoiceId,
+        int Speed,
+        double PlaybackRate,
+        double AdditionalTime);
+
+    private static VoiceSettings ReadVoiceSettings(JsonNode? charConfig) =>
+        new(
+            TryGetString(charConfig?["Voice"]?["API"]),
+            TryGetString(charConfig?["Voice"]?["Arg"]),
+            TryGetInt(charConfig?["VoiceParameter"]?["Speed"]) ?? 100,
+            TryGetDouble(charConfig?["PlaybackRate"]) ?? 100.0,
+            TryGetDouble(charConfig?["AdditionalTime"]) ?? 0.15);
+
+    /// <summary>
+    /// Converts an audio duration into item frames: the playback rate scales the
+    /// audio, the character's trailing margin is added afterwards, and the result
+    /// is rounded up so the audio is never cut.
+    /// </summary>
+    private static int LengthFromDuration(
+        double audioSeconds, double playbackRate, double additionalTime, int framesPerSecond)
+    {
+        double rate = Math.Abs(playbackRate);
+        if (rate < 1e-6)
+            rate = 100.0;
+
+        double seconds = audioSeconds * 100.0 / rate + Math.Max(0.0, additionalTime);
+        if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds <= 0)
+            return 1;
+
+        return Math.Max(1, (int)Math.Ceiling(seconds * framesPerSecond - 1e-9));
+    }
+
+    private static string? TryGetString(JsonNode? node) =>
+        node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static int? TryGetInt(JsonNode? node)
+    {
+        if (node is not JsonValue value)
+            return null;
+        if (value.TryGetValue<int>(out var number))
+            return number;
+        if (value.TryGetValue<double>(out var asDouble))
+            return (int)Math.Round(asDouble);
+        return null;
+    }
+
+    private static double? TryGetDouble(JsonNode? node)
+    {
+        if (node is not JsonValue value)
+            return null;
+        if (value.TryGetValue<double>(out var number))
+            return number;
+        if (value.TryGetValue<int>(out var asInt))
+            return asInt;
+        return null;
     }
 
     private static int? ReadFps(JsonNode? timeline)
@@ -285,7 +356,8 @@ public static class YmmpAppender
         (string CharacterName, string Serif, string Hatsuon) line,
         JsonNode? charConfig,
         int frame,
-        int length)
+        int length,
+        double additionalTime)
     {
         var item = new JsonObject
         {
@@ -308,6 +380,7 @@ public static class YmmpAppender
             ["IsLocked"] = false,
             ["IsHidden"] = false,
             ["ContentOffset"] = "00:00:00",
+            ["AdditionalTime"] = additionalTime,
             ["VoiceFadeIn"] = 0.0,
             ["VoiceFadeOut"] = 0.0,
             ["EchoIsEnabled"] = false,

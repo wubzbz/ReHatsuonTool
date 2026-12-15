@@ -11,6 +11,7 @@ internal static class TestYmmps
 {
     public const string TimelineName = "主合成";
     public const string CharacterName = "灵梦";
+    public const string AquesTalkCharacterName = "AquesTalk角色";
 
     public static JsonObject Create(string timelineName = TimelineName, int fps = 30)
     {
@@ -37,6 +38,26 @@ internal static class TestYmmps
                 },
             },
         };
+    }
+
+    public static JsonObject AddAquesTalkCharacter(
+        JsonObject project,
+        string name = AquesTalkCharacterName,
+        string voiceId = "f1",
+        int speed = 100,
+        double additionalTime = 0.15,
+        double playbackRate = 100.0)
+    {
+        project["Characters"]!.AsArray().Add(new JsonObject
+        {
+            ["Name"] = name,
+            ["Layer"] = 0,
+            ["Voice"] = new JsonObject { ["API"] = "AquesTalk", ["Arg"] = voiceId },
+            ["VoiceParameter"] = new JsonObject { ["Speed"] = speed, ["EngineVersion"] = "V1_7" },
+            ["AdditionalTime"] = additionalTime,
+            ["PlaybackRate"] = playbackRate,
+        });
+        return project;
     }
 
     public static JsonObject AddItem(
